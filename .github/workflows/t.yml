@@ -15,5 +15,5 @@ jobs:
     with:
       # The `t` this repo is checked with. Bump both together, from the
       # release's asset digest: gh release view vX.Y.Z -R lkurcak/t-lang --json assets
-      t-version: v0.115.0
-      t-sha256: 207992878557fefbdb7820cb32df1690b7692382ed84a1e7e2ec52e4cd19e99a
+      t-version: v0.115.1
+      t-sha256: e83d30b991981f7be343e2d2d0c80610b69af8598bd525e4b46eef7c786549e6
