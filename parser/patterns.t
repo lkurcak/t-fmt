@@ -88,6 +88,12 @@ pub fn pat_atom(p: &mut Parser) -> Result<Pattern, Error> {
                 "a byte string literal can't be a pattern yet; compare with `==`",
             ));
         },
+        Tok::CStr => {
+            return Err(Error::syntax(
+                start,
+                "a C string literal can't be a pattern; compare its bytes with `==`",
+            ));
+        },
         Tok::Float => return Err(float_pattern(start)),
         Tok::Int(..) | Tok::Minus | Tok::Byte(_) | Tok::Char(_) => return literal(p),
         Tok::DotDot | Tok::DotDotEq => {

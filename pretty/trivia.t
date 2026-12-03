@@ -244,6 +244,7 @@ impl<'s> Trivia<'s> {
                 | Tok::Str
                 | Tok::FStr(_)
                 | Tok::ByteStr
+                | Tok::CStr
                 | Tok::Minus
                 | Tok::DotDot
                 | Tok::DotDotEq => out.push_str(sub(self.src, t.span.start, t.span.end)),
@@ -272,7 +273,7 @@ impl<'s> Trivia<'s> {
                 break;
             }
             match t.tok {
-                Tok::Str | Tok::ByteStr | Tok::FStr(_) => {
+                Tok::Str | Tok::ByteStr | Tok::CStr | Tok::FStr(_) => {
                     out.push_str(sub(self.src, t.span.start, t.span.end));
                 },
                 _ => {},

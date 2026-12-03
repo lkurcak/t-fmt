@@ -545,6 +545,7 @@ fn starts_expr(tok: Tok) -> bool {
         | Tok::Char(_)
         | Tok::Str
         | Tok::ByteStr
+        | Tok::CStr
         | Tok::Ident(_) => true,
         Tok::True | Tok::False | Tok::LParen | Tok::LBrace | Tok::If | Tok::Match => true,
         Tok::While | Tok::Loop | Tok::Unsafe | Tok::For | Tok::Lifetime(_) => true,
@@ -684,6 +685,7 @@ fn primary(p: &mut Parser) -> Result<Expr, Error> {
         Tok::Char(c) => ExprKind::Char(c),
         Tok::Str => ExprKind::Str,
         Tok::ByteStr => ExprKind::ByteStr,
+        Tok::CStr => ExprKind::CStr,
         Tok::FStr(pieces) => ExprKind::Format(format_pieces(p, pieces)?),
         Tok::True => ExprKind::Bool(true),
         Tok::False => ExprKind::Bool(false),
