@@ -81,6 +81,9 @@ pub struct Head {
     /// Where its `#[blame_caller]` is, if it has one: only a function's
     /// with a body can.
     blame_caller: Option<Span>,
+    /// Where its `#[kernel]` is, if it has one: only a module's function's
+    /// can.
+    kernel: Option<Span>,
 }
 
 impl Head {
@@ -132,6 +135,20 @@ impl Head {
         }
     }
 
+    /// This head, for something that isn't a function of a module's, so
+    /// can't have a `#[kernel]`: the GPU calls it as it is, as C calls an
+    /// export, with nothing for a method's `self`.
+    pub fn no_kernel(self) -> Result<Head, Error> {
+        match self.kernel {
+            Some(at) => Err(Error::syntax(
+                at,
+                "`#[kernel]` can only be on a function of a module, not a method or a function \
+                 inside another",
+            )),
+            None => Ok(self),
+        }
+    }
+
     /// This head, for something that isn't a function, so can't have a
     /// `#[blame_caller]`.
     pub fn no_blame_caller(self) -> Result<Head, Error> {
@@ -152,13 +169,16 @@ impl Head {
             Some(d) => Some(d.span),
             None => None,
         };
-        let found = match (self.intrinsic, self.measure, test, self.blame_caller, derive) {
+        let found = match (self.intrinsic, self.measure, test, self.blame_caller, self.kernel) {
             (Some(at), _, _, _, _) => Some((at, "`#[intrinsic]`")),
             (None, Some(at), _, _, _) => Some((at, "`#[measure]`")),
             (None, None, Some(at), _, _) => Some((at, "`#[test]`")),
             (None, None, None, Some(at), _) => Some((at, "`#[blame_caller]`")),
-            (None, None, None, None, Some(at)) => Some((at, "`#[derive(..)]`")),
-            (None, None, None, None, None) => None,
+            (None, None, None, None, Some(at)) => Some((at, "`#[kernel]`")),
+            (None, None, None, None, None) => match derive {
+                Some(at) => Some((at, "`#[derive(..)]`")),
+                None => None,
+            },
         };
         match found {
             Some((at, what)) => Err(Error::owned(
@@ -194,6 +214,7 @@ pub fn read_head(p: &mut Parser) -> Result<Head, Error> {
     let mut measure = None;
     let mut test = None;
     let mut blame_caller = None;
+    let mut kernel = None;
     while p.peek() == Tok::Hash {
         let start = p.bump().span;
         if p.peek() == Tok::Bang {
@@ -208,7 +229,8 @@ pub fn read_head(p: &mut Parser) -> Result<Head, Error> {
             Tok::Ident(name) => name,
             _ => {
                 return Err(p.unexpected(
-                    "`allow`, `blame_caller`, `derive`, `intrinsic`, `measure`, `test` or `warn`",
+                    "`allow`, `blame_caller`, `derive`, `intrinsic`, `kernel`, `measure`, `test` or \
+                     `warn`",
                 ));
             },
         };
@@ -236,6 +258,18 @@ pub fn read_head(p: &mut Parser) -> Result<Head, Error> {
                 blame_caller = Some(start.to(p.expect(Tok::RBracket)?));
                 continue;
             },
+            "kernel" => {
+                p.bump();
+                if p.peek() == Tok::LParen {
+                    return Err(Error::syntax(
+                        p.span(),
+                        "`#[kernel]` takes nothing: it says the GPU runs the function, a thread \
+                         for each index",
+                    ));
+                }
+                kernel = Some(start.to(p.expect(Tok::RBracket)?));
+                continue;
+            },
             "test" => {
                 p.bump();
                 let panics = p.eat(Tok::LParen);
@@ -258,7 +292,7 @@ pub fn read_head(p: &mut Parser) -> Result<Head, Error> {
                 return Err(Error::owned(
                     p.span(),
                     String::of(
-                        &f"unknown attribute `{name}`; the only ones are `allow`, `blame_caller`, `derive`, `intrinsic`, `measure`, `test` and `warn`",
+                        &f"unknown attribute `{name}`; the only ones are `allow`, `blame_caller`, `derive`, `intrinsic`, `kernel`, `measure`, `test` and `warn`",
                     ),
                 ));
             },
@@ -286,7 +320,7 @@ pub fn read_head(p: &mut Parser) -> Result<Head, Error> {
             };
         }
     }
-    Ok(Head { doc, allows, derives, intrinsic, measure, test, blame_caller })
+    Ok(Head { doc, allows, derives, intrinsic, measure, test, blame_caller, kernel })
 }
 
 /// The `(lints)]` of `#[allow(lints)]` or `#[warn(lints)]`, the `#` at
@@ -412,10 +446,16 @@ fn item(p: &mut Parser, prog: &mut Program) -> Result<(), Error> {
         Tok::Fn => head.no_measure(NOT_METHOD)?,
         Tok::Extern => head.for_extern()?,
         Tok::Const | Tok::Static => {
-            head.no_intrinsic()?.no_measure(NOT_METHOD)?.no_test()?.no_blame_caller()?.no_derives()?
+            let head = head.no_intrinsic()?.no_measure(NOT_METHOD)?.no_test()?;
+            head.no_kernel()?.no_blame_caller()?.no_derives()?
         },
-        Tok::Struct | Tok::Trait => head.no_measure(NOT_METHOD)?.no_test()?.no_blame_caller()?,
-        _ => head.no_intrinsic()?.no_measure(NOT_METHOD)?.no_test()?.no_blame_caller()?,
+        Tok::Struct | Tok::Trait => {
+            head.no_measure(NOT_METHOD)?.no_test()?.no_kernel()?.no_blame_caller()?
+        },
+        _ => {
+            let head = head.no_intrinsic()?.no_measure(NOT_METHOD)?.no_test()?;
+            head.no_kernel()?.no_blame_caller()?
+        },
     };
     match p.peek() {
         Tok::Struct => {
@@ -756,6 +796,7 @@ fn function(
         ensures_,
         test: head.test,
         blame_caller: head.blame_caller,
+        kernel: head.kernel,
         konst: None,
         is_static: false,
         ext,
@@ -804,6 +845,7 @@ fn const_decl(p: &mut Parser, head: Head) -> Result<FnDecl, Error> {
         ensures_: List::new(),
         test: None,
         blame_caller: None,
+        kernel: None,
         konst: Some(start),
         is_static,
         ext: None,
@@ -926,7 +968,7 @@ fn trait_decl(p: &mut Parser, head: Head) -> Result<TraitDecl, Error> {
     let mut methods = List::new();
     let mut laws = List::new();
     while p.peek() != Tok::RBrace {
-        let h = read_head(p)?.no_derives()?.no_intrinsic()?.no_test()?;
+        let h = read_head(p)?.no_derives()?.no_intrinsic()?.no_test()?.no_kernel()?;
         p.no_pub("a trait's methods are public wherever the trait is")?;
         match p.peek() {
             Tok::Law => {
@@ -1073,7 +1115,7 @@ fn impl_decl(p: &mut Parser, head: Head) -> Result<ImplDecl, Error> {
     let mut effects = List::new();
     let mut methods = List::new();
     while p.peek() != Tok::RBrace {
-        let h = read_head(p)?.no_derives()?.no_test()?;
+        let h = read_head(p)?.no_derives()?.no_test()?.no_kernel()?;
         let h = match of_trait {
             false => h,
             true => h.no_intrinsic()?,
@@ -1267,7 +1309,7 @@ pub fn struct_decl(p: &mut Parser, head: Head) -> Result<StructDecl, Error> {
 
 /// A struct's field, `pub x: i64`, with its head.
 fn field(p: &mut Parser) -> Result<Param, Error> {
-    let h = read_head(p)?.no_derives()?.no_test()?.no_blame_caller()?;
+    let h = read_head(p)?.no_derives()?.no_test()?.no_kernel()?.no_blame_caller()?;
     let vis = p.vis();
     if p.peek() == Tok::Mut {
         return Err(Error::syntax(
@@ -1336,7 +1378,7 @@ pub fn enum_decl(p: &mut Parser, head: Head) -> Result<EnumDecl, Error> {
 
 /// An enum's variant, `Rect(i64, i64)`, with its head.
 fn variant(p: &mut Parser) -> Result<Variant, Error> {
-    let h = read_head(p)?.no_derives()?.no_test()?.no_blame_caller()?;
+    let h = read_head(p)?.no_derives()?.no_test()?.no_kernel()?.no_blame_caller()?;
     p.no_pub("an enum's variants are public wherever it is")?;
     let name = p.ident()?;
     if !starts_upper(name.name.as_str()) {
