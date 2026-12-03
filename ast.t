@@ -308,6 +308,8 @@ pub struct FnDecl {
     pub test: Option<Test>,
     /// `#[blame_caller]`
     pub blame_caller: Option<Span>,
+    /// `#[kernel]`
+    pub kernel: Option<Span>,
     /// `const`: where the keyword is.
     pub konst: Option<Span>,
     /// `static` rather than `const`.

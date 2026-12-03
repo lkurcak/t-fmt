@@ -750,8 +750,8 @@ fn signature(p: &mut Printer, f: &FnDecl, lead: bool) -> Doc {
         true => p.lead(&f.doc, &f.allows, fn_start(f)),
         false => Doc::nil(),
     };
-    // `#[intrinsic]`, `#[measure]`, `#[test]` and `#[blame_caller]`, in
-    // the order written.
+    // `#[intrinsic]`, `#[measure]`, `#[test]`, `#[blame_caller]` and
+    // `#[kernel]`, in the order written.
     let mut attrs: List<(Span, &str)> = List::new();
     if let Some(at) = f.intrinsic {
         attrs.push((at, "#[intrinsic]"));
@@ -761,6 +761,9 @@ fn signature(p: &mut Printer, f: &FnDecl, lead: bool) -> Doc {
     }
     if let Some(at) = f.blame_caller {
         attrs.push((at, "#[blame_caller]"));
+    }
+    if let Some(at) = f.kernel {
+        attrs.push((at, "#[kernel]"));
     }
     if let Some(t) = f.test {
         attrs.push((t.span, if t.panics { "#[test(panics)]" } else { "#[test]" }));
@@ -986,6 +989,10 @@ fn fn_start(f: &FnDecl) -> usize {
         None => start,
     };
     let start = match f.blame_caller {
+        Some(at) => min(at.start, start),
+        None => start,
+    };
+    let start = match f.kernel {
         Some(at) => min(at.start, start),
         None => start,
     };

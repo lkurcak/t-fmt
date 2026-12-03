@@ -155,7 +155,7 @@ fn block_inner(p: &mut Parser) -> Result<Expr, Error> {
 /// A `fn`, `struct`, `enum` or `type` in a block, local to it, with its
 /// head.
 fn local_item(p: &mut Parser) -> Result<Stmt, Error> {
-    let h = items::read_head(p)?.no_intrinsic()?.no_measure(NOT_METHOD)?.no_test()?;
+    let h = items::read_head(p)?.no_intrinsic()?.no_measure(NOT_METHOD)?.no_test()?.no_kernel()?;
     let h = match p.peek() {
         Tok::Fn => h,
         _ => h.no_blame_caller()?,
