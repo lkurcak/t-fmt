@@ -91,6 +91,8 @@ Wanted `module(prog, i).doc = Some(doc);` (as Rust's
 "can't assign to this: only to a variable, a field, or what `*` points
 to". Wrote `let m = module(prog, i); m.doc = Some(doc);`. Label: gap.
 
+**Fixed in t 0.123.0 (step 115):** a field through a reference or a box a call gives is a place, `(*module(prog, i)).doc`; `parser/items.t` writes `module(prog, i).doc = Some(doc)`.
+
 ## A function and a parameter can't share a name (by design, Rust-like)
 
 The draft called `head(p)` inside `fn trait_decl(p, head: Head)`; T says
