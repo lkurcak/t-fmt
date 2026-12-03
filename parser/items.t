@@ -401,8 +401,7 @@ fn derive_list(p: &mut Parser) -> Result<(List<Ident>, List<Option<Where>>), Err
 /// the file for the root, and its `//!` doc comment and `#![..]`s first.
 pub fn items(p: &mut Parser, prog: &mut Program, close: Tok) -> Result<(), Error> {
     if let Some(doc) = p.inner_doc() {
-        let m = module(prog, p.module);
-        m.doc = Some(doc);
+        module(prog, p.module).doc = Some(doc);
     }
     let inner = inner_allows(p)?;
     let m = module(prog, p.module);
@@ -631,8 +630,7 @@ fn mod_decl(p: &mut Parser, prog: &mut Program, head: Head, vis: Vis) -> Result<
     let result = items(p, prog, Tok::RBrace);
     p.module = outer;
     result?;
-    let m = module(prog, index);
-    m.span = start.to(p.before().span);
+    module(prog, index).span = start.to(p.before().span);
     Ok(())
 }
 
