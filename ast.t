@@ -490,6 +490,8 @@ pub enum ExprKind {
     Str,
     /// `b"hi"`
     ByteStr,
+    /// `c"hi"`
+    CStr,
     /// `f"x = {x}"`
     Format(List<FmtPiece>),
     Unit,

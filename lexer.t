@@ -30,6 +30,8 @@ pub enum Tok<'s> {
     Str,
     /// `b"hi"`: a byte string literal.
     ByteStr,
+    /// `c"hi"`: a C string literal.
+    CStr,
     /// `f"x = {x}"`: a format string, its pieces in `Lexed::pieces`.
     FStr(Pieces),
     Ident(&'s str),
@@ -194,6 +196,7 @@ impl<'s> Tok<'s> {
             Tok::Str => return String::from("a string literal"),
             Tok::FStr(_) => return String::from("a format string"),
             Tok::ByteStr => return String::from("a byte string literal"),
+            Tok::CStr => return String::from("a C string literal"),
             Tok::Ident(name) => return String::of(&f"`{name}`"),
             Tok::Doc(_) | Tok::InnerDoc(_) => return String::from("a doc comment"),
             Tok::Lifetime(name) => return String::of(&f"`{name}`"),
@@ -346,6 +349,9 @@ fn lex_between<'s>(
             let (list, end) = fstring(src, i, pieces)?;
             i = end;
             Tok::FStr(list)
+        } else if c == b'c' && at(bytes, i + 1) == Some(b'"') {
+            i = quoted(src, i + 1, Quote::CStr)?.end;
+            Tok::CStr
         } else if c == b'"' {
             i = quoted(src, i, Quote::Str)?.end;
             Tok::Str
@@ -1096,10 +1102,20 @@ fn is_name(s: &str) -> bool {
 
 /// Which kind of quoted literal `quoted` reads.
 #[derive(Copy, Discard, Eq)]
-enum Quote { Str, Char, ByteStr, Byte }
+enum Quote {
+    Str,
+    Char,
+    ByteStr,
+    Byte,
+    /// `c"hi"`: a string's text, which can't hold a 0, as C's ends there.
+    CStr,
+}
 
 impl Quote {
     fn bytes(self) -> bool { self == Quote::ByteStr || self == Quote::Byte }
+
+    /// Is it written after a letter, `b` or `c`, that says what it is?
+    fn prefixed(self) -> bool { self.bytes() || self == Quote::CStr }
 
     fn one(self) -> bool { self == Quote::Char || self == Quote::Byte }
 }
@@ -1136,8 +1152,9 @@ fn quoted(src: &str, q: usize, kind: Quote) -> Result<Read, Error> {
         Quote::ByteStr => "byte string literal",
         Quote::Char => "character literal",
         Quote::Byte => "byte literal",
+        Quote::CStr => "C string literal",
     };
-    let start = if kind.bytes() { q - 1 } else { q };
+    let start = if kind.prefixed() { q - 1 } else { q };
     let mut count = 0usize;
     let mut first: Option<u32> = None;
     let mut i = q + 1;
@@ -1168,6 +1185,9 @@ fn quoted(src: &str, q: usize, kind: Quote) -> Result<Read, Error> {
                     "a byte literal holds only ASCII characters; write other bytes as `\\x..`",
                 ));
             }
+            if kind == Quote::CStr && c == '\0' {
+                return Err(no_zero(Span::new(i, i + 1)));
+            }
             if first.is_none() {
                 first = Some(c as u32);
             }
@@ -1175,6 +1195,10 @@ fn quoted(src: &str, q: usize, kind: Quote) -> Result<Read, Error> {
             continue;
         }
         let e = escape(src, i, kind)?;
+        let goes_on = char_at(src, i + 1) == Some('\n') || char_at(src, i + 1) == Some('\r');
+        if kind == Quote::CStr && e.first == 0 && !goes_on {
+            return Err(no_zero(Span::new(i, e.end)));
+        }
         if first.is_none() {
             first = Some(e.first);
         }
@@ -1187,6 +1211,14 @@ fn quoted(src: &str, q: usize, kind: Quote) -> Result<Read, Error> {
         ));
     }
     Ok(Read { end: i, first: first.unwrap_or(0) })
+}
+
+/// That a C string literal can't hold the 0 at `span`.
+fn no_zero(span: Span) -> Error {
+    Error::syntax(
+        span,
+        "a C string literal can't hold a 0: C's string ends at the first, which T puts after its text",
+    )
 }
 
 /// The escape at `esc`, a `\`, in a literal of kind `kind`: where it ends,

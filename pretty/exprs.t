@@ -212,7 +212,7 @@ fn expr_inner(p: &mut Printer, e: &Expr, ctx: Ctx) -> Doc {
         },
         ExprKind::Bool(b) => text(if *b { "true" } else { "false" }),
         ExprKind::Char(c) => p.spelled(e.span, char_literal(*c)),
-        ExprKind::Str | ExprKind::ByteStr | ExprKind::Float => p.written(e.span),
+        ExprKind::Str | ExprKind::ByteStr | ExprKind::CStr | ExprKind::Float => p.written(e.span),
         ExprKind::Format(pieces) => match p.quiet {
             false => match p.trivia.spelled(e.span) {
                 Some(s) => Doc::Text(s),
