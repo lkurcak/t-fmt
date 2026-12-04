@@ -378,8 +378,8 @@ fn written(e: &mut Expr) {
     }
 }
 
-/// `a..b`, or just `a`. A range binds less tightly than any operator, so
-/// `0..n + 1` is `0..(n + 1)`, and doesn't chain.
+/// `a..b`, `a..=b`, or just `a`. A range binds less tightly than any
+/// operator, so `0..n + 1` is `0..(n + 1)`, and doesn't chain.
 fn range(p: &mut Parser) -> Result<Expr, Error> {
     let lhs = binary_op(p, 0)?.0;
     range_from(p, lhs)
@@ -387,26 +387,25 @@ fn range(p: &mut Parser) -> Result<Expr, Error> {
 
 /// `range`, from its first operand, `lhs`, parsed already.
 fn range_from(p: &mut Parser, lhs: Expr) -> Result<Expr, Error> {
-    match p.peek() {
-        Tok::DotDot => {},
-        Tok::DotDotEq => {
-            return Err(Error::syntax(p.span(), "`a..=b` isn't supported (yet); write `a..b + 1`"));
-        },
-        _ => return Ok(lhs),
+    if p.peek() != Tok::DotDot && p.peek() != Tok::DotDotEq {
+        return Ok(lhs);
     }
-    let dots = p.bump().span;
+    let dots = p.bump();
+    let inclusive = dots.tok == Tok::DotDotEq;
     if !starts_expr(p.peek()) || (p.no_struct && p.peek() == Tok::LBrace) {
-        return Err(Error::syntax(
-            dots,
-            "a range needs an end: `a..b` (ranges with no end aren't supported yet)",
-        ));
+        let message = if inclusive {
+            "a range needs an end: `a..=b`"
+        } else {
+            "a range needs an end: `a..b` (ranges with no end aren't supported yet)"
+        };
+        return Err(Error::syntax(dots.span, message));
     }
     let rhs = binary_op(p, 0)?.0;
     if p.peek() == Tok::DotDot || p.peek() == Tok::DotDotEq {
         return Err(Error::syntax(p.span(), "ranges can't be chained: parenthesize one"));
     }
     let span = lhs.span.to(rhs.span);
-    Ok(Expr { kind: ExprKind::Range(Box::new(lhs), Box::new(rhs)), span })
+    Ok(Expr { kind: ExprKind::Range(Box::new(lhs), Box::new(rhs), inclusive), span })
 }
 
 /// Precedence climbing: an expression whose operators all bind at least
