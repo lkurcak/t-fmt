@@ -548,8 +548,8 @@ pub enum ExprKind {
     Loop(Option<Label>, Invariant, Box<Expr>),
     /// `for p in it { .. }`
     For(Box<ForLoop>),
-    /// `a..b`
-    Range(Box<Expr>, Box<Expr>),
+    /// `a..b`, or `a..=b` where the `bool` says so.
+    Range(Box<Expr>, Box<Expr>, bool),
     /// `x[i]`, with the span of the `[..]`, and whether it's written to.
     Index(Box<Expr>, Box<Expr>, Span, bool),
     /// `e?`, with the span of the `?`.
