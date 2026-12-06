@@ -280,7 +280,7 @@ fn expr_inner(p: &mut Printer, e: &Expr, ctx: Ctx) -> Doc {
                 },
                 None => {
                     let c = head_of(p, c);
-                    head.add(c).add(loop_invariant(p, inv))
+                    head.add(c).add(invariant(p, inv))
                 },
             };
             group(head.add(block_or_expr(p, body)))
@@ -294,7 +294,7 @@ fn expr_inner(p: &mut Printer, e: &Expr, ctx: Ctx) -> Doc {
                 },
                 None => {
                     let c = chain(p, c, false);
-                    head.add(c).add(loop_invariant(p, inv))
+                    head.add(c).add(invariant(p, inv))
                 },
             };
             group(head.add(block_or_expr(p, body)))
@@ -302,7 +302,7 @@ fn expr_inner(p: &mut Printer, e: &Expr, ctx: Ctx) -> Doc {
         ExprKind::Loop(label, inv, body) => {
             let head = match clauses_of(inv) {
                 Some(inv) => label_doc(label).text("loop").add(clauses(p, inv)),
-                None => label_doc(label).text("loop ").add(loop_invariant(p, inv)),
+                None => label_doc(label).text("loop ").add(invariant(p, inv)),
             };
             group(head.add(block_or_expr(p, body)))
         },
@@ -312,14 +312,14 @@ fn expr_inner(p: &mut Printer, e: &Expr, ctx: Ctx) -> Doc {
                 Some(n) => head.owned(String::of(&f"{n.name}: ")),
                 None => head,
             };
-            let head = match clauses_of(&f.invariant_) {
+            let head = match clauses_of(&f.invariant) {
                 Some(inv) => {
                     let it = bare_head(p, &f.iter);
                     head.add(it).add(clauses(p, inv))
                 },
                 None => {
                     let it = head_of(p, &f.iter);
-                    head.add(it).add(loop_invariant(p, &f.invariant_))
+                    head.add(it).add(invariant(p, &f.invariant))
                 },
             };
             group(head.add(block_or_expr(p, &f.body)))
@@ -685,7 +685,7 @@ fn clause(p: &mut Printer, c: &Expr) -> Doc {
 
 /// A loop's `invariant p `, with the space before the `{`, if it has
 /// one.
-fn loop_invariant(p: &mut Printer, inv: &Invariant) -> Doc {
+fn invariant(p: &mut Printer, inv: &Invariant) -> Doc {
     match inv {
         Some(x) => text("invariant ").add(head_of(p, x)),
         None => text(""),

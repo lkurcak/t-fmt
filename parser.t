@@ -350,22 +350,74 @@ impl<'a, 's> Parser<'a, 's> {
         }
     }
 
-    /// `pub` or `export`, if one is next.
+    /// Is the next token `word`, one of the words T has and Rust doesn't?
+    /// The lexer makes it a name, and it's the keyword only where the
+    /// parser asks this: where no name can be, or where the token after it
+    /// says it's no name.
+    fn at_word(&self, word: &str) -> bool { is_word(self.peek(), word) }
+
+    /// Where `word` is, moving past it, if it's next, where it's a keyword.
+    fn eat_word(&mut self, word: &str) -> Option<Span> {
+        match self.at_word(word) {
+            true => Some(self.bump().span),
+            false => None,
+        }
+    }
+
+    /// Where `word` is, moving past it, where it's the keyword.
+    fn expect_word(&mut self, word: &str) -> Result<Span, Error> {
+        match self.eat_word(word) {
+            Some(at) => Ok(at),
+            None => Err(self.unexpected(String::of(&f"`{word}`").as_str())),
+        }
+    }
+
+    /// Is a visibility next: `pub`, or `export` followed by a name or by a
+    /// keyword that starts an item? Where it's followed by anything else,
+    /// a `:` or a `,`, `export` is a name: a field's or a variant's.
+    fn at_vis(&self) -> bool {
+        match self.peek() {
+            Tok::Pub => true,
+            Tok::Ident("export") => match self.peek2() {
+                Tok::Ident(_) | Tok::Fn | Tok::Struct | Tok::Enum | Tok::Type | Tok::Trait => true,
+                Tok::Impl | Tok::Mod | Tok::Use | Tok::Const | Tok::Static | Tok::Extern => true,
+                Tok::Unsafe => true,
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// Is the parameter next in generics named by its first word, as what
+    /// follows says, `T,` or `effect: Show`? `unsized` and `effect` are
+    /// keywords before anything else, `effect e`.
+    fn param_named(&self) -> bool {
+        match self.peek2() {
+            Tok::Comma | Tok::Gt | Tok::Colon | Tok::Eq => true,
+            _ => false,
+        }
+    }
+
+    /// `pub` or `export`, if one is next (`at_vis`).
     fn vis(&mut self) -> Vis {
+        if !self.at_vis() {
+            return Vis::Private;
+        }
         match self.peek() {
             Tok::Pub => Vis::Pub(self.bump().span),
-            Tok::Export => Vis::Export(self.bump().span),
-            _ => Vis::Private,
+            _ => Vis::Export(self.bump().span),
         }
     }
 
     /// Checks there's no `pub` or `export` next, where nothing can be:
     /// `why`.
     fn no_pub(&self, why: &str) -> Result<(), Error> {
+        if !self.at_vis() {
+            return Ok(());
+        }
         let word = match self.peek() {
             Tok::Pub => "pub",
-            Tok::Export => "export",
-            _ => return Ok(()),
+            _ => "export",
         };
         Err(Error::owned(self.span(), String::of(&f"this can't be `{word}`: {why}")))
     }

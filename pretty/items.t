@@ -265,8 +265,8 @@ fn trait_decl(p: &mut Printer, t: &TraitDecl) -> Doc {
         items.push(BodyItem::Law(l));
     }
     let body = methods(p, open, t.span.end - 1, items);
-    let seal = if t.sealed_.is_some() { "sealed " } else { "" };
-    let head = doc.add(vis(t.vis)).text(seal).text("trait ").text(t.name.name.as_str());
+    let sealed = if t.sealed.is_some() { "sealed " } else { "" };
+    let head = doc.add(vis(t.vis)).text(sealed).text("trait ").text(t.name.name.as_str());
     head.owned(supers).text(" ").add(body)
 }
 
@@ -317,7 +317,7 @@ fn impl_decl(p: &mut Printer, d: &ImplDecl) -> Doc {
 fn body_start(item: BodyItem) -> usize {
     match item {
         BodyItem::Fn(f, _) => lead_start(&f.doc, &f.allows, fn_start(f)),
-        BodyItem::Law(l) => lead_start(&l.decl.doc, &l.decl.allows, l.law_.start),
+        BodyItem::Law(l) => lead_start(&l.decl.doc, &l.decl.allows, l.law.start),
         BodyItem::Decl(a) => a.span.start,
         BodyItem::Def(a) => a.span.start,
         BodyItem::EffectDecl(a) => a.span.start,
@@ -342,7 +342,7 @@ fn methods(p: &mut Printer, open: usize, close: usize, items: List<BodyItem>) ->
         let (doc, allows, span) = match it {
             BodyItem::Fn(f, _) => (&f.doc, &f.allows, Span::new(fn_start(f), f.span.end)),
             BodyItem::Law(l) => {
-                (&l.decl.doc, &l.decl.allows, Span::new(l.law_.start, l.decl.span.end))
+                (&l.decl.doc, &l.decl.allows, Span::new(l.law.start, l.decl.span.end))
             },
             BodyItem::Decl(a) => (&a.doc, &none, a.span),
             BodyItem::Def(a) => (&a.doc, &none, a.span),
@@ -355,13 +355,13 @@ fn methods(p: &mut Printer, open: usize, close: usize, items: List<BodyItem>) ->
             BodyItem::Fn(f, true) => fn_decl(p, f),
             BodyItem::Fn(f, false) => {
                 let sig = signature(p, f, true);
-                sig.add(wheres(p, &f.effects, &f.generics, &f.ensures_, false)).text(";")
+                sig.add(wheres(p, &f.effects, &f.generics, &f.ensures, false)).text(";")
             },
             BodyItem::Law(l) => {
                 let f = &l.decl;
-                let lead = p.lead(&f.doc, &f.allows, l.law_.start);
+                let lead = p.lead(&f.doc, &f.allows, l.law.start);
                 let sig = signature(p, f, false);
-                let wheres = wheres(p, &f.effects, &f.generics, &f.ensures_, false);
+                let wheres = wheres(p, &f.effects, &f.generics, &f.ensures, false);
                 lead.text("law ").add(sig).add(wheres).text(";")
             },
             BodyItem::Decl(a) => {
@@ -510,7 +510,7 @@ pub fn bound(p: &mut Printer, b: &BoundItem) -> Doc {
                     if i > 0 {
                         set = set.text(", ");
                     }
-                    set = set.add(one_effect(p, x));
+                    set = set.add(effect(p, x));
                     i = i + 1;
                 }
                 args.text(" = ").add(set).text("}")
@@ -663,12 +663,12 @@ pub fn fn_decl(p: &mut Printer, f: &FnDecl) -> Doc {
     match f.intrinsic.is_some() || import {
         true => {
             let sig = signature(p, f, true);
-            sig.add(wheres(p, &f.effects, &f.generics, &f.ensures_, false)).text(";")
+            sig.add(wheres(p, &f.effects, &f.generics, &f.ensures, false)).text(";")
         },
         // In order: comments are printed as what's after them is.
         false => {
             let sig = signature(p, f, true);
-            let head = sig.add(wheres(p, &f.effects, &f.generics, &f.ensures_, true));
+            let head = sig.add(wheres(p, &f.effects, &f.generics, &f.ensures, true));
             head.add(expr(p, &f.body, 0, ANY))
         },
     }
@@ -686,23 +686,23 @@ fn wheres(
     p: &mut Printer,
     effects_: &Option<EffectSet>,
     g: &Generics,
-    posts: &List<Expr>,
+    ensures: &List<Expr>,
     body: bool,
 ) -> Doc {
     let after = if body { text(" ") } else { Doc::nil() };
-    let has_with = effects_.is_some();
+    let with = effects_.is_some();
     let effects_ = match effects_ {
         Some(e) => Doc::Line.add(effects(p, e)),
         None => Doc::nil(),
     };
     let end = if body { Doc::Line } else { Doc::nil() };
-    let has_ensures = !posts.is_empty();
-    let posts_doc = match posts.is_empty() {
+    let has_ensures = !ensures.is_empty();
+    let ensures = match ensures.is_empty() {
         true => Doc::nil(),
         false => {
             let mut preds = Doc::nil();
             let mut i = 0usize;
-            for e in posts.iter() {
+            for e in ensures.iter() {
                 if i > 0 {
                     preds = preds.text(",").add(Doc::Line);
                 }
@@ -714,9 +714,9 @@ fn wheres(
         },
     };
     if g.wheres.is_empty() {
-        return match has_with || has_ensures {
+        return match with || has_ensures {
             false => after,
-            true => group(effects_.add(posts_doc).add(end)),
+            true => group(effects_.add(ensures).add(end)),
         };
     }
     let mut preds = Doc::nil();
@@ -737,7 +737,7 @@ fn wheres(
     // No comma before a declaration's `;`, as for `ensures`.
     let comma = if body || has_ensures { break_comma() } else { Doc::nil() };
     let clause = Doc::Line.text("where").add(nest(Doc::Line.add(preds).add(comma)));
-    group(effects_.add(clause).add(posts_doc).add(end))
+    group(effects_.add(clause).add(ensures).add(end))
 }
 
 /// A comma at the end of a list of bounds or predicates that breaks.
@@ -834,9 +834,9 @@ fn signature(p: &mut Printer, f: &FnDecl, lead: bool) -> Doc {
 pub fn effects(p: &mut Printer, e: &EffectSet) -> Doc {
     let mut items = List::new();
     for x in e.items.iter() {
-        items.push(one_effect(p, x));
+        items.push(effect(p, x));
     }
-    let out = if e.with_ { text("with ") } else { Doc::nil() };
+    let out = if e.with { text("with ") } else { Doc::nil() };
     if items.len() == 1 {
         return out.add(items.pop().expect("one"));
     }
@@ -853,7 +853,7 @@ pub fn effects(p: &mut Printer, e: &EffectSet) -> Doc {
 }
 
 /// An effect: `panic`, `I::e`, `panic if n == 0`, `panic unless I: Bounded`.
-fn one_effect(p: &mut Printer, e: &Effect) -> Doc {
+fn effect(p: &mut Printer, e: &Effect) -> Doc {
     let atom = match &e.kind {
         EffectKind::Named(n) => text(n.name.as_str()),
         EffectKind::Proj(t, Some(tr), name) => {

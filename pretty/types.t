@@ -405,7 +405,7 @@ fn show_ty(p: &mut Printer, t: &TypeExpr) -> String {
 /// in braces unless it's one effect.
 fn show_effects(p: &mut Printer, e: &EffectSet) -> String {
     let mut out = String::new();
-    if e.with_ {
+    if e.with {
         out.push_str("with ");
     }
     let items = show_effect_list(p, e);

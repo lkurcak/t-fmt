@@ -167,6 +167,11 @@ lists them); the message could say "`sealed` is a keyword". Label: by design
 
 **Message fixed in t 0.108.0 (step 100):** "`sealed` is a keyword, so it can't be a name".
 
+**Fixed in t 0.133.0 (step 125):** T's own keywords, `with`, `ensures`,
+`invariant`, `law`, `effect`, `sealed`, `unsized` and `export`, are names
+wherever a name can be; only Rust's are reserved. The port's names are
+t-lang's again: `invariant`, `effect`, `sealed`, `ensures`, `with`, `law`.
+
 ## No `+` on documents: `a + b + "x"` is `a.add(b).text("x")`
 pretty.rs builds every `Doc` with `+` (an `Add` impl, with `Into<Doc>` for
 `&str`/`String`). T has no operator traits, so it's `add` / `text` / `owned`

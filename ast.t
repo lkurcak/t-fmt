@@ -303,7 +303,7 @@ pub struct FnDecl {
     /// `#[measure]`
     pub measure: Option<Span>,
     /// `ensures p, q`
-    pub ensures_: List<Expr>,
+    pub ensures: List<Expr>,
     /// `#[test]` or `#[test(panics)]`
     pub test: Option<Test>,
     /// `#[blame_caller]`
@@ -331,7 +331,7 @@ pub struct TraitDecl {
     pub allows: List<Allow>,
     pub intrinsic: Option<Span>,
     /// `sealed trait`: where `sealed` is.
-    pub sealed_: Option<Span>,
+    pub sealed: Option<Span>,
     pub span: Span,
     pub module: usize,
     pub vis: Vis,
@@ -345,7 +345,7 @@ pub struct TraitDecl {
 
 /// `law fn ..;` in a trait: where `law` is, and the function.
 #[derive(Discard)]
-pub struct Law { pub law_: Span, pub decl: FnDecl }
+pub struct Law { pub law: Span, pub decl: FnDecl }
 
 /// `type Item: Bound;` in a trait.
 #[derive(Discard)]
@@ -384,7 +384,7 @@ pub struct EffectSet {
     pub items: List<Effect>,
     pub span: Span,
     /// Written after `with`.
-    pub with_: bool,
+    pub with: bool,
 }
 
 /// `unless T: Bound` after an effect.
@@ -585,7 +585,7 @@ pub struct ForLoop {
     /// `it` in `for x in it: e`.
     pub name: Option<Ident>,
     pub iter: Expr,
-    pub invariant_: Invariant,
+    pub invariant: Invariant,
     pub body: Expr,
 }
 
