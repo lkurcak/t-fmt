@@ -61,10 +61,7 @@ impl<'s> Trivia<'s> {
     /// The trivia of `src`, whose tokens, doc comments left out, are
     /// `toks`, and whose comments are at `comments`, in order.
     pub fn new(src: &'s str, toks: List<Token<'s>>, comments: List<Span>) -> Trivia<'s> {
-        let mut held = List::new();
-        for c in comments.iter() {
-            held.push(Held { at: c.start, span: *c });
-        }
+        let held: List<Held> = comments.iter().map(|c| Held { at: c.start, span: *c }).collect();
         Trivia { src, toks, comments: held, next: 0, spans: comments }
     }
 

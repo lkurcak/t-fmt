@@ -146,10 +146,7 @@ impl Doc {
         match self {
             Doc::Text(s) => Doc::Text(String::from(s.as_str())),
             Doc::Concat(docs) => {
-                let mut out = List::new();
-                for d in docs.iter() {
-                    out.push(d.dup());
-                }
+                let out: List<Doc> = docs.iter().map(|d| d.dup()).collect();
                 Doc::Concat(out)
             },
             Doc::Nest(d) => Doc::Nest(Box::new(d.dup())),

@@ -239,10 +239,7 @@ fn trait_decl(p: &mut Printer, t: &TraitDecl) -> Doc {
         let before = p.before(t.span.start);
         doc = doc.add(p.element(before, true));
     }
-    let mut supers = List::new();
-    for s in t.supers.iter() {
-        supers.push(String::from(s.name.as_str()));
-    }
+    let supers: List<String> = t.supers.iter().map(|s| String::from(s.name.as_str())).collect();
     let supers = match supers.is_empty() {
         true => String::new(),
         false => {
@@ -366,10 +363,9 @@ fn methods(p: &mut Printer, open: usize, close: usize, items: List<BodyItem>) ->
             },
             BodyItem::Decl(a) => {
                 let lead = p.lead(&a.doc, &List::new(), a.span.start);
-                let mut bounds = List::new();
-                for b in a.bounds.iter() {
-                    bounds.push(String::from(b.name.as_str()));
-                }
+                let bounds: List<String> = a.bounds.iter().map(
+                    |b| String::from(b.name.as_str()),
+                ).collect();
                 let bounds = match bounds.is_empty() {
                     true => String::new(),
                     false => {
@@ -516,10 +512,9 @@ pub fn bound(p: &mut Printer, b: &BoundItem) -> Doc {
                 args.text(" = ").add(set).text("}")
             },
             AssocBoundKind::Bounds(ts) => {
-                let mut names = List::new();
-                for t in ts.iter() {
-                    names.push(String::from(t.name.as_str()));
-                }
+                let names: List<String> = ts.iter().map(
+                    |t| String::from(t.name.as_str()),
+                ).collect();
                 args.text(": ").owned(names.join(" + "))
             },
         };
@@ -881,10 +876,7 @@ pub fn guard(p: &mut Printer, g: &Guard) -> Doc {
 /// `a::{b, c as d}` in a `use`: a list that doesn't fit breaks as any
 /// other does, one name to a line.
 fn use_tree(p: &mut Printer, t: &UseTree) -> Doc {
-    let mut names = List::new();
-    for s in t.path.iter() {
-        names.push(String::from(s.name.as_str()));
-    }
+    let names: List<String> = t.path.iter().map(|s| String::from(s.name.as_str())).collect();
     let path = names.join("::");
     match &t.kind {
         UseKind::Name(None) => Doc::Text(path),

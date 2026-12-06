@@ -191,10 +191,9 @@ impl<'s> Printer<'s> {
         }
         for a in allows.iter() {
             let attr = if a.warn { "warn" } else { "allow" };
-            let mut names = List::new();
-            for l in a.lints.iter() {
-                names.push(String::from(l.name.as_str()));
-            }
+            let names: List<String> = a.lints.iter().map(
+                |l| String::from(l.name.as_str()),
+            ).collect();
             out = self.attribute(out, attr, a.span, names);
         }
         for d in derives.iter() {
@@ -241,10 +240,9 @@ impl<'s> Printer<'s> {
         let mut out = doc;
         for a in allows.iter() {
             let attr = if a.warn { "warn" } else { "allow" };
-            let mut names = List::new();
-            for l in a.lints.iter() {
-                names.push(String::from(l.name.as_str()));
-            }
+            let names: List<String> = a.lints.iter().map(
+                |l| String::from(l.name.as_str()),
+            ).collect();
             let names = names.join(", ");
             let written = String::of(&f"#![{attr}({names})]");
             let line = self.element(a.span.start, true).owned(written);
