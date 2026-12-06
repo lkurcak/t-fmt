@@ -218,7 +218,7 @@ impl<'s> Printer<'s> {
     /// `out`, then attribute `#[attr(names)]`, which is at `span`, on a line
     /// of its own. One that doesn't fit on a line has a line for each name.
     fn attribute(&mut self, out: Doc, attr: &str, span: Span, names: List<String>) -> Doc {
-        let joined = join(&names, ", ");
+        let joined = names.join(", ");
         let one_line = String::of(&f"#[{attr}({joined})]");
         let attr = match one_line.len() > doc::WIDTH {
             true => {
@@ -245,7 +245,7 @@ impl<'s> Printer<'s> {
             for l in a.lints.iter() {
                 names.push(String::from(l.name.as_str()));
             }
-            let names = join(&names, ", ");
+            let names = names.join(", ");
             let written = String::of(&f"#![{attr}({names})]");
             let line = self.element(a.span.start, true).owned(written);
             let line = line.add(self.trailing(a.span.end));
@@ -404,18 +404,4 @@ fn line(spaced: bool) -> Doc {
         true => Doc::Line,
         false => Doc::SoftLine,
     }
-}
-
-/// `parts`, with `sep` between each two.
-pub fn join(parts: &List<String>, sep: &str) -> String {
-    let mut out = String::new();
-    let mut i = 0usize;
-    for p in parts.iter() {
-        if i > 0 {
-            out.push_str(sep);
-        }
-        out.push_str(p.as_str());
-        i = i + 1;
-    }
-    out
 }

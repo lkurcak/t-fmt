@@ -44,7 +44,7 @@ use crate::pretty::doc::{flat, flat_width, group, if_break, nest, text, Doc, WID
 use crate::pretty::exprs::expr;
 use crate::pretty::trivia::sort;
 use crate::pretty::types::{ty, types};
-use crate::pretty::{join, Printer, ANGLES, ANY, BRACES, PARENS, USE};
+use crate::pretty::{Printer, ANGLES, ANY, BRACES, PARENS, USE};
 use crate::text::item;
 
 /// An item of a module.
@@ -246,7 +246,7 @@ fn trait_decl(p: &mut Printer, t: &TraitDecl) -> Doc {
     let supers = match supers.is_empty() {
         true => String::new(),
         false => {
-            let s = join(&supers, " + ");
+            let s = supers.join(" + ");
             String::of(&f": {s}")
         },
     };
@@ -373,7 +373,7 @@ fn methods(p: &mut Printer, open: usize, close: usize, items: List<BodyItem>) ->
                 let bounds = match bounds.is_empty() {
                     true => String::new(),
                     false => {
-                        let b = join(&bounds, " + ");
+                        let b = bounds.join(" + ");
                         String::of(&f": {b}")
                     },
                 };
@@ -520,7 +520,7 @@ pub fn bound(p: &mut Printer, b: &BoundItem) -> Doc {
                 for t in ts.iter() {
                     names.push(String::from(t.name.as_str()));
                 }
-                args.text(": ").owned(join(&names, " + "))
+                args.text(": ").owned(names.join(" + "))
             },
         };
         j = j + 1;
@@ -885,7 +885,7 @@ fn use_tree(p: &mut Printer, t: &UseTree) -> Doc {
     for s in t.path.iter() {
         names.push(String::from(s.name.as_str()));
     }
-    let path = join(&names, "::");
+    let path = names.join("::");
     match &t.kind {
         UseKind::Name(None) => Doc::Text(path),
         UseKind::Name(Some(alias)) => Doc::Text(String::of(&f"{path} as {alias.name}")),
