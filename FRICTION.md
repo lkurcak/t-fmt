@@ -225,8 +225,11 @@ Known from PORTING.md. Label: gap.
 
 **`join` fixed in t 0.134.0 (step 126):** a `List`, slice or array of
 anything `Display` has `join(sep)`, so `names.join(", ")` replaces the
-hand-written `pretty::join`. `collect` is next on t-lang's backlog: it needs
-equality bounds between projections (`C: FromIterator<Item = Self::Item>`).
+hand-written `pretty::join`.
+
+**`collect` fixed in t 0.135.0 (step 127):** `it.map(f).collect()` makes a
+`List`, so the thirteen loops that filled one to join or hand on are one
+line each; those that push more after, or pop, stay loops.
 
 ## ast.t: string literals keep no value, so `("a\x41")` can't be re-escaped
 t-lang prints a literal as the source spells it, but where its expression's

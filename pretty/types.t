@@ -261,10 +261,7 @@ fn range(lo: Option<Num>, hi: Option<Num>, inclusive: bool, lit: Lit) -> String 
 pub fn where_clause(p: &mut Printer, w: &Where) -> String {
     let mut bounds = List::new();
     for b in w.bounds.iter() {
-        let mut items = List::new();
-        for i in b.items.iter() {
-            items.push(show_bound(p, i));
-        }
+        let items: List<String> = b.items.iter().map(|i| show_bound(p, i)).collect();
         let items = items.join(" + ");
         bounds.push(String::of(&f"{b.subject.name}: {items}"));
     }
@@ -303,10 +300,9 @@ fn show_bound(p: &mut Printer, b: &BoundItem) -> String {
                     String::of(&f"{name} = {{{e}}}")
                 },
                 AssocBoundKind::Bounds(ts) => {
-                    let mut names = List::new();
-                    for t in ts.iter() {
-                        names.push(String::from(t.name.as_str()));
-                    }
+                    let names: List<String> = ts.iter().map(
+                        |t| String::from(t.name.as_str()),
+                    ).collect();
                     let ts = names.join(" + ");
                     String::of(&f"{name}: {ts}")
                 },
@@ -321,10 +317,7 @@ fn show_bound(p: &mut Printer, b: &BoundItem) -> String {
 
 /// Types `ts`, with commas between them.
 fn show_types(p: &mut Printer, ts: &List<TypeExpr>) -> String {
-    let mut shown = List::new();
-    for t in ts.iter() {
-        shown.push(show_ty(p, t));
-    }
+    let shown: List<String> = ts.iter().map(|t| show_ty(p, t)).collect();
     shown.join(", ")
 }
 
@@ -386,10 +379,7 @@ fn show_ty(p: &mut Printer, t: &TypeExpr) -> String {
             String::of(&f"{inner}::{name.name}")
         },
         TypeExprKind::Impl(bounds) => {
-            let mut shown = List::new();
-            for b in bounds.iter() {
-                shown.push(show_bound(p, b));
-            }
+            let shown: List<String> = bounds.iter().map(|b| show_bound(p, b)).collect();
             let bounds = shown.join(" + ");
             String::of(&f"impl {bounds}")
         },
@@ -418,10 +408,7 @@ fn show_effects(p: &mut Printer, e: &EffectSet) -> String {
 
 /// The effects of `e`, with commas between them.
 fn show_effect_list(p: &mut Printer, e: &EffectSet) -> String {
-    let mut items = List::new();
-    for x in e.items.iter() {
-        items.push(show_effect(p, x));
-    }
+    let items: List<String> = e.items.iter().map(|x| show_effect(p, x)).collect();
     items.join(", ")
 }
 
