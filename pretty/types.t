@@ -23,7 +23,7 @@ use crate::lexer::{byte_literal, char_literal, Tok};
 use crate::pretty::doc::{group, text, Doc};
 use crate::pretty::exprs::{expr, expr_text};
 use crate::pretty::items::{bound, effects};
-use crate::pretty::{join, Delims, Printer, ANGLES, ANY, BRACES, BRACKETS, PARENS};
+use crate::pretty::{Delims, Printer, ANGLES, ANY, BRACES, BRACKETS, PARENS};
 
 /// `::<i64, bool>` after a name, or nothing if there are no type
 /// arguments.
@@ -265,10 +265,10 @@ pub fn where_clause(p: &mut Printer, w: &Where) -> String {
         for i in b.items.iter() {
             items.push(show_bound(p, i));
         }
-        let items = join(&items, " + ");
+        let items = items.join(" + ");
         bounds.push(String::of(&f"{b.subject.name}: {items}"));
     }
-    let bounds = join(&bounds, ", ");
+    let bounds = bounds.join(", ");
     String::of(&f"where {bounds}")
 }
 
@@ -307,13 +307,13 @@ fn show_bound(p: &mut Printer, b: &BoundItem) -> String {
                     for t in ts.iter() {
                         names.push(String::from(t.name.as_str()));
                     }
-                    let ts = join(&names, " + ");
+                    let ts = names.join(" + ");
                     String::of(&f"{name}: {ts}")
                 },
             };
             assoc.push(shown);
         }
-        let assoc = join(&assoc, ", ");
+        let assoc = assoc.join(", ");
         out.push_str(String::of(&f"<{assoc}>").as_str());
     }
     out
@@ -325,7 +325,7 @@ fn show_types(p: &mut Printer, ts: &List<TypeExpr>) -> String {
     for t in ts.iter() {
         shown.push(show_ty(p, t));
     }
-    join(&shown, ", ")
+    shown.join(", ")
 }
 
 /// Type `t` as t-lang shows one: `Option<i64>`, `fn(i64) -> bool`, `()`.
@@ -390,7 +390,7 @@ fn show_ty(p: &mut Printer, t: &TypeExpr) -> String {
             for b in bounds.iter() {
                 shown.push(show_bound(p, b));
             }
-            let bounds = join(&shown, " + ");
+            let bounds = shown.join(" + ");
             String::of(&f"impl {bounds}")
         },
         TypeExprKind::Refined(v, base, pred) => {
@@ -422,7 +422,7 @@ fn show_effect_list(p: &mut Printer, e: &EffectSet) -> String {
     for x in e.items.iter() {
         items.push(show_effect(p, x));
     }
-    join(&items, ", ")
+    items.join(", ")
 }
 
 /// An effect as t-lang shows one: `panic`, `I::e`, `panic if n == 0`,

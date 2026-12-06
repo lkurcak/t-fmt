@@ -223,6 +223,11 @@ filling a `List<String>` and a hand-written `join`. `matches!(e.kind, A(..) |
 B(..))`: a `match` with `_ => false` (and, with no `..`, every field `_`).
 Known from PORTING.md. Label: gap.
 
+**`join` fixed in t 0.134.0 (step 126):** a `List`, slice or array of
+anything `Display` has `join(sep)`, so `names.join(", ")` replaces the
+hand-written `pretty::join`. `collect` is next on t-lang's backlog: it needs
+equality bounds between projections (`C: FromIterator<Item = Self::Item>`).
+
 ## ast.t: string literals keep no value, so `("a\x41")` can't be re-escaped
 t-lang prints a literal as the source spells it, but where its expression's
 span holds more than the literal (parentheses: `("a\x41")`, `(f"..")`,
