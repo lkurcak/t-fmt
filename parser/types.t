@@ -340,38 +340,36 @@ pub fn guard(p: &mut Parser) -> Result<Guard, Error> {
 /// `with panic` or `with {alloc, e}`, if a `with` is next, said where
 /// `said` says.
 pub fn with_effects(p: &mut Parser, said: Said) -> Result<Option<EffectSet>, Error> {
-    match p.peek() == Tok::With {
-        true => {
-            let with_at = p.bump().span;
-            Ok(Some(effect_set(p, Some(with_at), said)?))
-        },
-        false => Ok(None),
+    // It comes after a signature, where no name can.
+    match p.eat_word("with") {
+        Some(with) => Ok(Some(effect_set(p, Some(with), said)?)),
+        None => Ok(None),
     }
 }
 
-/// One effect, or a set of them in braces, after the `with` at `with_at`
+/// One effect, or a set of them in braces, after the `with` at `with`
 /// if there is one, each with a condition or an `unless` if `said`
 /// allows.
-pub fn effect_set(p: &mut Parser, with_at: Option<Span>, said: Said) -> Result<EffectSet, Error> {
-    let start = match with_at {
+pub fn effect_set(p: &mut Parser, with: Option<Span>, said: Said) -> Result<EffectSet, Error> {
+    let start = match with {
         Some(at) => at,
         None => p.span(),
     };
     if p.eat(Tok::LBrace) {
-        let (items, end) = p.comma_list(Tok::RBrace, |p| one_effect(p, said))?;
-        return Ok(EffectSet { items, span: start.to(end), with_: with_at.is_some() });
+        let (items, end) = p.comma_list(Tok::RBrace, |p| effect(p, said))?;
+        return Ok(EffectSet { items, span: start.to(end), with: with.is_some() });
     }
-    let item = one_effect(p, said)?;
+    let item = effect(p, said)?;
     let span = start.to(item.span);
     let mut items = List::new();
     items.push(item);
-    Ok(EffectSet { items, span, with_: with_at.is_some() })
+    Ok(EffectSet { items, span, with: with.is_some() })
 }
 
 /// `panic`, `alloc`, `unsafe`, an effect parameter `e`, or an associated
 /// effect `I::e` or `<I as Iterator>::e`, with a condition or an `unless`
 /// if `said` allows one.
-fn one_effect(p: &mut Parser, said: Said) -> Result<Effect, Error> {
+fn effect(p: &mut Parser, said: Said) -> Result<Effect, Error> {
     if p.peek() == Tok::Unsafe {
         let span = p.bump().span;
         let name = Ident { name: String::from("unsafe"), span };

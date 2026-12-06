@@ -68,6 +68,13 @@ fn block_inner(p: &mut Parser) -> Result<Expr, Error> {
     let start = p.expect(Tok::LBrace)?;
     let mut stmts = List::new();
     let tail = loop {
+        // `export` is a name here, unless an item follows.
+        if p.at_word("export") && p.at_vis() {
+            return Err(Error::syntax(
+                p.span(),
+                "what's in a function can't be `export`: only it can see it",
+            ));
+        }
         match p.peek() {
             Tok::RBrace => break None,
             Tok::Let => {
@@ -114,12 +121,6 @@ fn block_inner(p: &mut Parser) -> Result<Expr, Error> {
                 return Err(Error::syntax(
                     p.span(),
                     "what's in a function can't be `pub`: only it can see it",
-                ));
-            },
-            Tok::Export => {
-                return Err(Error::syntax(
-                    p.span(),
-                    "what's in a function can't be `export`: only it can see it",
                 ));
             },
             Tok::Extern => return Err(Error::syntax(p.span(), NOT_EXTERN)),
@@ -894,17 +895,17 @@ fn loop_expr(p: &mut Parser) -> Result<Expr, Error> {
             _ => None,
         };
         let iter = p.structs(false, expr)?;
-        let invariant_ = loop_invariant(p)?;
+        let invariant = invariant(p)?;
         let body = block(p)?;
         let span = start.to(body.span);
-        let f = ForLoop { label, pat, in_span, name, iter, invariant_, body };
+        let f = ForLoop { label, pat, in_span, name, iter, invariant, body };
         return Ok(Expr { kind: ExprKind::For(Box::new(f)), span });
     }
     match (p.peek(), p.peek2()) {
         (Tok::While, _) => {
             p.bump();
             let c = condition(p)?;
-            let inv = loop_invariant(p)?;
+            let inv = invariant(p)?;
             let body = block(p)?;
             let span = start.to(body.span);
             let kind = match c {
@@ -915,7 +916,7 @@ fn loop_expr(p: &mut Parser) -> Result<Expr, Error> {
         },
         (Tok::Loop, _) => {
             p.bump();
-            let inv = loop_invariant(p)?;
+            let inv = invariant(p)?;
             let body = block(p)?;
             let span = start.to(body.span);
             Ok(Expr { kind: ExprKind::Loop(label, inv, Box::new(body)), span })
@@ -928,9 +929,10 @@ fn loop_expr(p: &mut Parser) -> Result<Expr, Error> {
 /// an expression, as a condition is, with no struct literal. A clause may
 /// end `where T: Trait`, to be said only where that holds, and there may
 /// be several, each after its own `invariant`.
-fn loop_invariant(p: &mut Parser) -> Result<Invariant, Error> {
+fn invariant(p: &mut Parser) -> Result<Invariant, Error> {
     let mut clauses = List::new();
-    while p.eat(Tok::Invariant) {
+    // It comes after a loop's head, where no name can.
+    while p.eat_word("invariant").is_some() {
         let c = p.structs(false, expr)?;
         let c = match p.eat(Tok::Where) {
             true => {

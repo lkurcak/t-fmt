@@ -427,20 +427,14 @@ fn module(prog: &mut Program, i: usize) -> &mut ModDecl { prog.mods.get_mut(i).e
 fn item(p: &mut Parser, prog: &mut Program) -> Result<(), Error> {
     let head = read_head(p)?;
     let vis = p.vis();
-    let sealed_at = match p.peek() {
-        Tok::Sealed => {
-            let at = p.span();
-            p.bump();
-            if p.peek() != Tok::Trait {
-                return Err(Error::syntax(
-                    at,
-                    "only a trait can be `sealed`: it says no other package can implement it",
-                ));
-            }
-            Some(at)
-        },
-        _ => None,
-    };
+    // No name can start an item, so `sealed` here is the keyword.
+    let sealed = p.eat_word("sealed");
+    if let Some(at) = sealed && p.peek() != Tok::Trait {
+        return Err(Error::syntax(
+            at,
+            "only a trait can be `sealed`: it says no other package can implement it",
+        ));
+    }
     let head = match p.peek() {
         Tok::Fn => head.no_measure(NOT_METHOD)?,
         Tok::Extern => head.for_extern()?,
@@ -475,7 +469,7 @@ fn item(p: &mut Parser, prog: &mut Program) -> Result<(), Error> {
         Tok::Trait => {
             let mut d = trait_decl(p, head.no_derives()?)?;
             d.vis = vis;
-            d.sealed_ = sealed_at;
+            d.sealed = sealed;
             prog.traits.push(d);
         },
         Tok::Impl => {
@@ -727,10 +721,10 @@ fn function(
     if p.peek() == Tok::Where {
         where_clause(p, &mut generics)?;
     }
-    let mut ensures_ = List::new();
-    if p.eat(Tok::Ensures) {
+    let mut ensures = List::new();
+    if p.eat_word("ensures").is_some() {
         loop {
-            ensures_.push(p.structs(false, exprs::expr)?);
+            ensures.push(p.structs(false, exprs::expr)?);
             if !p.eat(Tok::Comma) || p.peek() == Tok::LBrace || p.peek() == Tok::Semi {
                 break;
             }
@@ -791,7 +785,7 @@ fn function(
         body,
         intrinsic,
         measure: head.measure,
-        ensures_,
+        ensures,
         test: head.test,
         blame_caller: head.blame_caller,
         kernel: head.kernel,
@@ -840,7 +834,7 @@ fn const_decl(p: &mut Parser, head: Head) -> Result<FnDecl, Error> {
         body,
         intrinsic: None,
         measure: None,
-        ensures_: List::new(),
+        ensures: List::new(),
         test: None,
         blame_caller: None,
         kernel: None,
@@ -885,8 +879,12 @@ fn where_clause(p: &mut Parser, g: &mut Generics) -> Result<(), Error> {
         if !p.eat(Tok::Comma) {
             break end;
         }
-        match p.peek() {
-            Tok::LBrace | Tok::Semi | Tok::Ensures => break end,
+        // After a `,`, `ensures` begins what the function ensures, unless it
+        // goes on as a type would, `ensures: Show`.
+        match (p.peek(), p.peek2()) {
+            (Tok::LBrace | Tok::Semi, _) => break end,
+            (Tok::Ident("ensures"), Tok::Colon | Tok::Lt | Tok::ColonColon) => {},
+            (Tok::Ident("ensures"), _) => break end,
             _ => {},
         }
     };
@@ -968,9 +966,10 @@ fn trait_decl(p: &mut Parser, head: Head) -> Result<TraitDecl, Error> {
     while p.peek() != Tok::RBrace {
         let h = read_head(p)?.no_derives()?.no_intrinsic()?.no_test()?.no_kernel()?;
         p.no_pub("a trait's methods are public wherever the trait is")?;
+        // No name can start a member: `law` and `effect` are keywords.
         match p.peek() {
-            Tok::Law => {
-                let law_ = p.bump().span;
+            Tok::Ident("law") => {
+                let law = p.bump().span;
                 let h = h.no_blame_caller()?.no_measure(
                     "a law can't be a measure: it says what another trait's method promises",
                 )?;
@@ -985,13 +984,13 @@ fn trait_decl(p: &mut Parser, head: Head) -> Result<TraitDecl, Error> {
                          `;`",
                     ));
                 }
-                laws.push(Law { law_, decl });
+                laws.push(Law { law, decl });
             },
             Tok::Type => {
                 let h = h.no_blame_caller()?.no_measure(NOT_METHOD)?;
                 assoc.push(assoc_decl(p, h)?);
             },
-            Tok::Effect => {
+            Tok::Ident("effect") => {
                 let h = h.no_blame_caller()?.no_measure(NOT_METHOD)?;
                 effects.push(effect_decl(p, h)?);
             },
@@ -1014,7 +1013,7 @@ fn trait_decl(p: &mut Parser, head: Head) -> Result<TraitDecl, Error> {
         doc: head.doc,
         allows: head.allows,
         intrinsic: head.intrinsic,
-        sealed_: None,
+        sealed: None,
         span: start.to(end),
         module: p.module,
         vis: Vis::Private,
@@ -1064,7 +1063,7 @@ fn assoc_def(p: &mut Parser, head: Head) -> Result<AssocDef, Error> {
 
 /// `effect e;` in a trait, after its head.
 fn effect_decl(p: &mut Parser, head: Head) -> Result<EffectDecl, Error> {
-    let start = p.expect(Tok::Effect)?;
+    let start = p.expect_word("effect")?;
     head.no_allows()?;
     let name = p.ident()?;
     if p.peek() == Tok::Eq {
@@ -1080,7 +1079,7 @@ fn effect_decl(p: &mut Parser, head: Head) -> Result<EffectDecl, Error> {
 
 /// `effect e = panic;` in an impl, after its head.
 fn effect_def(p: &mut Parser, head: Head) -> Result<EffectDef, Error> {
-    let start = p.expect(Tok::Effect)?;
+    let start = p.expect_word("effect")?;
     head.no_allows()?;
     let name = p.ident()?;
     p.expect(Tok::Eq)?;
@@ -1130,7 +1129,7 @@ fn impl_decl(p: &mut Parser, head: Head) -> Result<ImplDecl, Error> {
                 let h = h.no_blame_caller()?.no_measure(NOT_METHOD)?;
                 assoc.push(assoc_def(p, h)?);
             },
-            Tok::Effect => {
+            Tok::Ident("effect") => {
                 let h = h.no_blame_caller()?.no_measure(NOT_METHOD)?;
                 effects.push(effect_def(p, h)?);
             },
@@ -1196,8 +1195,11 @@ pub fn generics(p: &mut Parser) -> Result<Generics, Error> {
 
 /// One of the parameters of `generics`, put in `g`, with its bounds.
 fn generic_param(p: &mut Parser, g: &mut Generics) -> Result<(), Error> {
-    let param = match p.peek() {
-        Tok::Lifetime(_) => {
+    // `unsized` and `effect` are a parameter's names where `,`, `>`, `:` or
+    // `=` follows, and keywords before anything else.
+    let word = !p.param_named();
+    let param = match (p.peek(), word) {
+        (Tok::Lifetime(_), _) => {
             if !g.types.is_empty() {
                 return Err(Error::syntax(
                     p.span(),
@@ -1208,7 +1210,7 @@ fn generic_param(p: &mut Parser, g: &mut Generics) -> Result<(), Error> {
             g.lifetimes.push(copied(&l));
             l
         },
-        Tok::Const => {
+        (Tok::Const, _) => {
             p.bump();
             let name = p.ident()?;
             p.expect(Tok::Colon)?;
@@ -1216,16 +1218,16 @@ fn generic_param(p: &mut Parser, g: &mut Generics) -> Result<(), Error> {
             g.types.push(TypeParam { name, kind: ParamKind::Const(ty) });
             return Ok(());
         },
-        Tok::Unsized => {
+        (Tok::Ident("unsized"), true) => {
             p.bump();
-            if !is_ident(p.peek()) {
+            if !is_ident(p.peek()) || (p.at_word("effect") && !p.param_named()) {
                 return Err(p.unexpected("a type parameter after `unsized`"));
             }
             let name = p.ident()?;
             g.types.push(TypeParam { name: copied(&name), kind: ParamKind::Unsized });
             name
         },
-        Tok::Effect => {
+        (Tok::Ident("effect"), true) => {
             p.bump();
             let name = p.ident()?;
             if p.peek() == Tok::Colon {
