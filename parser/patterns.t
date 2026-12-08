@@ -4,6 +4,7 @@
 //! In a pattern, a name that starts with an uppercase letter is a path, a
 //! variant or a const, never a new variable: `None`, `Dot(p)`, `MAX`.
 
+use alloc::boxed::Box;
 use alloc::list::List;
 use alloc::string::String;
 
@@ -110,6 +111,33 @@ pub fn pat_atom(p: &mut Parser) -> Result<Pattern, Error> {
         },
         Tok::True => PatternKind::Bool(true),
         Tok::False => PatternKind::Bool(false),
+        // `&p` or `&mut p`; `&&p` is `&(&p)`, and `&&mut p` is `&(&mut p)`.
+        Tok::Amp | Tok::AndAnd => {
+            let two = p.bump().tok == Tok::AndAnd;
+            let mutable = p.eat(Tok::Mut);
+            let inner = pat_atom(p)?;
+            if let PatternKind::Rest = inner.kind {
+                return Err(Error::syntax(
+                    inner.span,
+                    "`..` stands for values, so a reference can't be one: `&(a, ..)`",
+                ));
+            }
+            let from = match two {
+                true => Span { start: start.start + 1, end: start.end },
+                false => start,
+            };
+            // To its last token, the `)` of `&(mut x)`.
+            let end = p.before().span;
+            let mut pat = Pattern {
+                span: from.to(end),
+                kind: PatternKind::Ref(Box::new(inner), mutable),
+            };
+            if two {
+                let span = start.to(pat.span);
+                pat = Pattern { kind: PatternKind::Ref(Box::new(pat), false), span };
+            }
+            return Ok(pat);
+        },
         Tok::Mut => {
             p.bump();
             let name = p.variable()?;
@@ -213,8 +241,12 @@ fn parens(p: &mut Parser) -> Result<Pattern, Error> {
     }
     match pats.pop() {
         None => Ok(Pattern { kind: PatternKind::Unit, span }),
-        // Only grouped: `(a | b)`.
-        Some(inner) => Ok(Pattern { kind: inner.kind, span }),
+        // Only grouped: `(a | b)`. A variable keeps its own span, which
+        // says where its name is: `&(mut x)`.
+        Some(inner) => match inner.kind {
+            PatternKind::Bind(..) => Ok(inner),
+            _ => Ok(Pattern { kind: inner.kind, span }),
+        },
     }
 }
 

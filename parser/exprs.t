@@ -250,6 +250,20 @@ enum Condition { Is(Expr), Chain(Chain) }
 /// `&&`s, and the expression goes on from there as any other.
 fn condition(p: &mut Parser) -> Result<Condition, Error> { p.structs(false, condition_in) }
 
+/// A `match` arm's guard, after its `if`: a chain, as an `if`'s condition
+/// is, of one `bool` if it has no `let`. A struct's literal can be one of
+/// its values, as `=>` ends it.
+fn arm_guard(p: &mut Parser) -> Result<Chain, Error> {
+    Ok(match p.structs(true, condition_in)? {
+        Condition::Is(e) => {
+            let mut conds = List::new();
+            conds.push(Cond::Bool(e));
+            Chain { conds }
+        },
+        Condition::Chain(chain) => chain,
+    })
+}
+
 fn condition_in(p: &mut Parser) -> Result<Condition, Error> {
     let mut conds = List::new();
     let mut lets = false;
@@ -989,6 +1003,10 @@ fn match_expr(p: &mut Parser) -> Result<Expr, Error> {
     let mut arms = List::new();
     while p.peek() != Tok::RBrace {
         let pat = patterns::pattern(p)?;
+        let guard = match p.eat(Tok::If) {
+            true => Some(arm_guard(p)?),
+            false => None,
+        };
         p.expect(Tok::FatArrow)?;
         let body = p.structs(true, expr)?;
         let block_like = match &body.kind {
@@ -996,7 +1014,7 @@ fn match_expr(p: &mut Parser) -> Result<Expr, Error> {
             ExprKind::While(..) | ExprKind::Loop(..) => true,
             _ => false,
         };
-        arms.push(Arm { pat, body });
+        arms.push(Arm { pat, guard, body });
         if !p.eat(Tok::Comma) && !block_like && p.peek() != Tok::RBrace {
             return Err(p.unexpected("`,` or `}`"));
         }
