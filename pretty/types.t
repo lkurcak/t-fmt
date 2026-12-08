@@ -184,6 +184,18 @@ pub fn pattern(p: &mut Printer, pat: &Pattern) -> Doc {
         },
         PatternKind::Array(pats) => patterns(p, BRACKETS, pat.span.end - 1, pats),
         PatternKind::Tuple(pats) => patterns(p, PARENS, pat.span.end - 1, pats),
+        // `&(mut x)`, as `&mut x` is a pattern of a `&mut`, and `&(a | b)`,
+        // as an alternative binds less tightly than a `&`.
+        PatternKind::Ref(inner, mutable) => {
+            let amp = text(if *mutable { "&mut " } else { "&" });
+            match &inner.kind {
+                PatternKind::Bind(_, true) if !*mutable => {
+                    amp.text("(").add(pattern(p, inner)).text(")")
+                },
+                PatternKind::Or(_) => amp.text("(").add(pattern(p, inner)).text(")"),
+                _ => amp.add(pattern(p, inner)),
+            }
+        },
         // Not indented when it breaks, so that in a `match` the body
         // stands out from the alternatives.
         PatternKind::Or(alts) => {

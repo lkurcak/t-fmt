@@ -847,7 +847,42 @@ fn statement(p: &mut Printer, e: &Expr) -> Doc {
 /// `pat => body`, an arm of a `match`.
 fn arm(p: &mut Printer, a: &Arm) -> Doc {
     let pat = pattern(p, &a.pat);
+    let pat = match &a.guard {
+        Some(g) => pat.text(" if ").add(arm_guard(p, g)),
+        None => pat,
+    };
     pat.text(" => ").add(expr(p, &a.body, 0, ANY))
+}
+
+/// A `match` arm's guard, after its `if`: a `bool` as any expression, and a
+/// chain as `chain` prints one, each condition after the first on a line of
+/// its own if they don't fit on one.
+fn arm_guard(p: &mut Printer, g: &Chain) -> Doc {
+    if g.conds.len() == 1 {
+        if let Cond::Bool(e) = item(&g.conds, 0) {
+            return expr(p, e, 0, ANY);
+        }
+    }
+    let min = prec(BinOp::And) + 1;
+    let mut first = Doc::nil();
+    let mut rest = Doc::nil();
+    let mut i = 0;
+    while i < g.conds.len() {
+        let d = match item(&g.conds, i) {
+            Cond::Let(l) => {
+                let value = expr(p, &l.expr, min, ANY);
+                text("let ").add(pattern(p, &l.pat)).text(" = ").add(value)
+            },
+            Cond::Bool(e) => expr(p, e, min, ANY),
+        };
+        if i == 0 {
+            first = d;
+        } else {
+            rest = rest.add(Doc::Line).text("&& ").add(d);
+        }
+        i = i + 1;
+    }
+    group(first.add(nest(rest)))
 }
 
 /// Format string `pieces`, at `span`, as written, but for spacing:

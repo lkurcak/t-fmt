@@ -626,8 +626,10 @@ pub struct LambdaParam {
 #[derive(Discard)]
 pub struct FieldInit { pub name: Ident, pub value: Expr }
 
+/// `pat if guard => body`: a guard is a chain, as an `if`'s condition is,
+/// of one `bool` if it has no `let`.
 #[derive(Discard)]
-pub struct Arm { pub pat: Pattern, pub body: Expr }
+pub struct Arm { pub pat: Pattern, pub guard: Option<Chain>, pub body: Expr }
 
 #[derive(Discard)]
 pub enum Stmt {
@@ -697,6 +699,8 @@ pub enum PatternKind {
     Tuple(List<Pattern>),
     /// `A | B`
     Or(List<Pattern>),
+    /// `&p`, or `&mut p` if the `bool` is set.
+    Ref(Box<Pattern>, bool),
     /// `..` among a variant's, a tuple's or an array's values: the ones
     /// the others don't name.
     Rest,
