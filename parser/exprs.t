@@ -942,21 +942,27 @@ fn loop_expr(p: &mut Parser) -> Result<Expr, Error> {
 /// A loop's `invariant p`, between its head and its body, if it has one:
 /// an expression, as a condition is, with no struct literal. A clause may
 /// end `where T: Trait`, to be said only where that holds, and there may
-/// be several, each after its own `invariant`.
+/// be several, each after its own `invariant` or after a comma, a comma
+/// after the last too: `invariant a, b` is `invariant a invariant b`.
 fn invariant(p: &mut Parser) -> Result<Invariant, Error> {
     let mut clauses = List::new();
     // It comes after a loop's head, where no name can.
     while p.eat_word("invariant").is_some() {
-        let c = p.structs(false, expr)?;
-        let c = match p.eat(Tok::Where) {
-            true => {
-                let guard = types::guard(p)?;
-                let span = c.span.to(guard.span);
-                Expr { kind: ExprKind::Where(Box::new(c), Box::new(guard)), span }
-            },
-            false => c,
-        };
-        clauses.push(c);
+        loop {
+            let c = p.structs(false, expr)?;
+            let c = match p.eat(Tok::Where) {
+                true => {
+                    let guard = types::guard(p)?;
+                    let span = c.span.to(guard.span);
+                    Expr { kind: ExprKind::Where(Box::new(c), Box::new(guard)), span }
+                },
+                false => c,
+            };
+            clauses.push(c);
+            if !p.eat(Tok::Comma) || p.peek() == Tok::LBrace {
+                break;
+            }
+        }
     }
     if clauses.len() < 2 {
         return Ok(match clauses.pop() {
