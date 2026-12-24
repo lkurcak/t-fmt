@@ -17,6 +17,7 @@ use crate::ast::{
     EffectDef,
     EffectKind,
     EffectSet,
+    Ends,
     Expr,
     FnDecl,
     Generics,
@@ -41,7 +42,7 @@ use crate::ast::{
 use crate::error::Span;
 use crate::lexer::Tok;
 use crate::pretty::doc::{flat, flat_width, group, if_break, nest, text, Doc, WIDTH};
-use crate::pretty::exprs::expr;
+use crate::pretty::exprs::{ends, expr};
 use crate::pretty::trivia::sort;
 use crate::pretty::types::{ty, types};
 use crate::pretty::{Printer, ANGLES, ANY, BRACES, PARENS, USE};
@@ -305,7 +306,7 @@ fn impl_decl(p: &mut Printer, d: &ImplDecl) -> Doc {
         },
         None => self_ty,
     };
-    let wheres = wheres(p, &None, &d.generics, &List::new(), true);
+    let wheres = wheres(p, &None, &None, &d.generics, &List::new(), true);
     doc.text(unsafe_).text("impl").add(generics).add(header).add(self_ty).add(wheres).add(body)
 }
 
@@ -352,13 +353,13 @@ fn methods(p: &mut Printer, open: usize, close: usize, items: List<BodyItem>) ->
             BodyItem::Fn(f, true) => fn_decl(p, f),
             BodyItem::Fn(f, false) => {
                 let sig = signature(p, f, true);
-                sig.add(wheres(p, &f.effects, &f.generics, &f.ensures, false)).text(";")
+                sig.add(wheres(p, &f.effects, &f.ends, &f.generics, &f.ensures, false)).text(";")
             },
             BodyItem::Law(l) => {
                 let f = &l.decl;
                 let lead = p.lead(&f.doc, &f.allows, l.law.start);
                 let sig = signature(p, f, false);
-                let wheres = wheres(p, &f.effects, &f.generics, &f.ensures, false);
+                let wheres = wheres(p, &f.effects, &f.ends, &f.generics, &f.ensures, false);
                 lead.text("law ").add(sig).add(wheres).text(";")
             },
             BodyItem::Decl(a) => {
@@ -658,12 +659,12 @@ pub fn fn_decl(p: &mut Printer, f: &FnDecl) -> Doc {
     match f.intrinsic.is_some() || import {
         true => {
             let sig = signature(p, f, true);
-            sig.add(wheres(p, &f.effects, &f.generics, &f.ensures, false)).text(";")
+            sig.add(wheres(p, &f.effects, &f.ends, &f.generics, &f.ensures, false)).text(";")
         },
         // In order: comments are printed as what's after them is.
         false => {
             let sig = signature(p, f, true);
-            let head = sig.add(wheres(p, &f.effects, &f.generics, &f.ensures, true));
+            let head = sig.add(wheres(p, &f.effects, &f.ends, &f.generics, &f.ensures, true));
             head.add(expr(p, &f.body, 0, ANY))
         },
     }
@@ -675,20 +676,27 @@ pub fn fn_decl(p: &mut Printer, f: &FnDecl) -> Doc {
 /// a line of its own too. With a space before the body after it, if
 /// there's a `body`.
 ///
-/// A function's `effects`, `with ..`, come first, and go on a line of
-/// their own with it; its `ensures` last, laid out as `where` is.
+/// A function's `effects`, `with ..`, and its `ends by ..` come first, and
+/// go on a line of their own with it; its `ensures` last, laid out as
+/// `where` is.
 fn wheres(
     p: &mut Printer,
     effects_: &Option<EffectSet>,
+    ends_: &Option<Ends>,
     g: &Generics,
     ensures: &List<Expr>,
     body: bool,
 ) -> Doc {
     let after = if body { text(" ") } else { Doc::nil() };
-    let with = effects_.is_some();
-    let effects_ = match effects_ {
-        Some(e) => Doc::Line.add(effects(p, e)),
-        None => Doc::nil(),
+    let with = effects_.is_some() || ends_.is_some();
+    let effects_ = match (effects_, ends_) {
+        (Some(e), Some(n)) => {
+            let e = effects(p, e);
+            Doc::Line.add(e).text(" ").add(ends(p, &n.by))
+        },
+        (Some(e), None) => Doc::Line.add(effects(p, e)),
+        (None, Some(n)) => Doc::Line.add(ends(p, &n.by)),
+        (None, None) => Doc::nil(),
     };
     let end = if body { Doc::Line } else { Doc::nil() };
     let has_ensures = !ensures.is_empty();

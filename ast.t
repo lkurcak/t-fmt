@@ -304,6 +304,8 @@ pub struct FnDecl {
     pub measure: Option<Span>,
     /// `ensures p, q`
     pub ensures: List<Expr>,
+    /// `ends by m, n`
+    pub ends: Option<Ends>,
     /// `#[test]` or `#[test(panics)]`
     pub test: Option<Test>,
     /// `#[blame_caller]`
@@ -317,6 +319,11 @@ pub struct FnDecl {
     /// `extern fn`
     pub ext: Option<Extern>,
 }
+
+/// What a function says of ending: `ends`, or `ends by m, n`, what gets
+/// smaller each time a call leads back to it.
+#[derive(Discard)]
+pub struct Ends { pub span: Span, pub by: List<Expr> }
 
 /// `extern fn`: where `extern` is, and whether it's an import (no body).
 #[derive(Copy, Discard)]
@@ -506,6 +513,9 @@ pub enum ExprKind {
     Where(Box<Expr>, Box<Guard>),
     /// `invariant p invariant q`: the clauses, as written.
     Clauses(List<Expr>),
+    /// `ends by m, n`, the last of a loop's clauses: what gets smaller each
+    /// time round.
+    Ends(List<Expr>),
     Binary(BinOp, Box<Expr>, Box<Expr>),
     Call(Box<Expr>, List<Expr>),
     /// `x.m::<T>(a, b)`
@@ -589,7 +599,7 @@ pub struct ForLoop {
     pub body: Expr,
 }
 
-/// A loop's `invariant p`.
+/// A loop's `invariant p` and `ends by n`.
 pub type Invariant = Option<Box<Expr>>;
 
 /// `'a:` before a loop.

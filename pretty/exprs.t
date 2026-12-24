@@ -163,12 +163,12 @@ fn huggable(args: &List<Expr>) -> bool {
     }
 }
 
-/// Invariant `inv`, if it has several clauses, or one with a `where`:
-/// then it's printed clause by clause (`clauses`).
+/// Invariant `inv`, if it has several clauses, or one with a `where`, or an
+/// `ends by`: then it's printed clause by clause (`clauses`).
 fn clauses_of(inv: &Invariant) -> Option<&Expr> {
     match inv {
         Some(e) => match e.kind {
-            ExprKind::Clauses(_) | ExprKind::Where(..) => Some(&**e),
+            ExprKind::Clauses(_) | ExprKind::Where(..) | ExprKind::Ends(_) => Some(&**e),
             _ => None,
         },
         None => None,
@@ -236,13 +236,14 @@ fn expr_inner(p: &mut Printer, e: &Expr, ctx: Ctx) -> Doc {
             let mut i = 0usize;
             for c in clauses.iter() {
                 if i > 0 {
-                    doc = doc.text(" invariant ");
+                    doc = doc.text(if is_ends(c) { " " } else { " invariant " });
                 }
                 doc = doc.add(expr(p, c, 0, ctx));
                 i = i + 1;
             }
             doc
         },
+        ExprKind::Ends(by) => ends(p, by),
         ExprKind::Binary(op, _, _) => binary(p, e, *op, ctx),
         ExprKind::Call(f, args) => {
             // Something more than a name or a call needs parentheses to
@@ -655,32 +656,53 @@ fn bare_head(p: &mut Printer, e: &Expr) -> Doc {
     expr(p, e, 0, Ctx { no_struct: true, stmt: false })
 }
 
-/// The clauses of invariant `inv`, which has several or one with a
-/// `where`, after a loop's head and before its body: all on the
-/// head's line, or else each on a line of its own, and the body's `{`
-/// on the next.
+/// The clauses of invariant `inv`, which has several, or one with a
+/// `where`, or an `ends by`, after a loop's head and before its body: all
+/// on the head's line, or else each on a line of its own, and the body's
+/// `{` on the next.
 fn clauses(p: &mut Printer, inv: &Expr) -> Doc {
     let mut doc = Doc::nil();
     match &inv.kind {
         ExprKind::Clauses(cs) => {
             for c in cs.iter() {
-                doc = doc.add(Doc::Line).text("invariant ").add(clause(p, c));
+                doc = doc.add(Doc::Line).add(clause(p, c));
             }
         },
-        _ => doc = doc.add(Doc::Line).text("invariant ").add(clause(p, inv)),
+        _ => doc = doc.add(Doc::Line).add(clause(p, inv)),
     }
     group(nest(doc).add(Doc::Line))
 }
 
-/// A clause of an invariant, with its `where` if it has one.
+/// `invariant p`, a clause of a loop, with its `where` if it has one, or its
+/// `ends by n`.
 fn clause(p: &mut Printer, c: &Expr) -> Doc {
     match &c.kind {
         ExprKind::Where(x, g) => {
             let x = bare_head(p, x);
-            x.text(" where ").add(guard(p, g))
+            text("invariant ").add(x).text(" where ").add(guard(p, g))
         },
-        _ => bare_head(p, c),
+        ExprKind::Ends(by) => ends(p, by),
+        _ => text("invariant ").add(bare_head(p, c)),
     }
+}
+
+/// Is `c`, a clause of a loop, its `ends by n`?
+fn is_ends(c: &Expr) -> bool {
+    match c.kind {
+        ExprKind::Ends(_) => true,
+        _ => false,
+    }
+}
+
+/// `ends by m, n`, or `ends` alone, of a function or a loop.
+pub fn ends(p: &mut Printer, by: &List<Expr>) -> Doc {
+    let mut doc = text("ends");
+    let mut i = 0usize;
+    for e in by.iter() {
+        doc = doc.text(if i == 0 { " by " } else { ", " }).add(bare_head(p, e));
+        i = i + 1;
+    }
+    doc
 }
 
 /// A loop's `invariant p `, with the space before the `{`, if it has

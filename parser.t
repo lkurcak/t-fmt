@@ -354,7 +354,7 @@ impl<'a, 's> Parser<'a, 's> {
     /// The lexer makes it a name, and it's the keyword only where the
     /// parser asks this: where no name can be, or where the token after it
     /// says it's no name.
-    fn at_word(&self, word: &str) -> bool { is_word(self.peek(), word) }
+    pub fn at_word(&self, word: &str) -> bool { is_word(self.peek(), word) }
 
     /// Where `word` is, moving past it, if it's next, where it's a keyword.
     fn eat_word(&mut self, word: &str) -> Option<Span> {
