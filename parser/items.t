@@ -16,6 +16,7 @@ use crate::ast::{
     DocComment,
     EffectDecl,
     EffectDef,
+    Ends,
     EnumDecl,
     Expr,
     ExprKind,
@@ -686,6 +687,24 @@ pub fn fn_decl(p: &mut Parser, head: Head) -> Result<FnDecl, Error> {
     Ok(function(p, head, false, false, None)?.0)
 }
 
+/// A function's `ends`, whose word is at `at`, and what it ends by, if it
+/// says.
+fn ends(p: &mut Parser, at: Span) -> Result<Ends, Error> {
+    if !p.at_word("by") {
+        // Its effects come first.
+        return match p.at_word("with") {
+            true => Err(Error::syntax(
+                p.span(),
+                "a function's effects, `with ..`, come before its `ends`",
+            )),
+            false => Ok(Ends { span: at, by: List::new() }),
+        };
+    }
+    let by = exprs::ends_by(p)?;
+    let span = at.to(by.last().expect("one at least").span);
+    Ok(Ends { span, by })
+}
+
 /// A function, after its head. A method (`method`) can take `self` and,
 /// in a trait (`in_trait`), have no body. An `extern fn` (`ext` is where
 /// its `extern` is) has none if it's an import. Says whether it has one.
@@ -718,6 +737,10 @@ fn function(
         false => TypeExpr { kind: TypeExprKind::Unit, span: close },
     };
     let effects = types::with_effects(p, Said::Fn)?;
+    let ends = match p.eat_word("ends") {
+        Some(at) => Some(ends(p, at)?),
+        None => None,
+    };
     if p.peek() == Tok::Where {
         where_clause(p, &mut generics)?;
     }
@@ -730,9 +753,21 @@ fn function(
             }
         }
     }
+    if p.at_word("ends") {
+        return Err(Error::syntax(
+            p.span(),
+            "a function says once that it `ends`, right after its effects, before its `where` and `ensures`",
+        ));
+    }
     let intrinsic = head.intrinsic;
     let bodiless = in_trait || intrinsic.is_some() || ext.is_some();
     let (body, provided) = match (p.peek(), bodiless, intrinsic) {
+        (Tok::Semi, true, _) if in_trait && ends.is_some() => {
+            return Err(Error::syntax(
+                p.span(),
+                "a trait's method can't say that every impl's `ends`: only a body is checked to, so an impl's method says it, or a default's here",
+            ));
+        },
         (Tok::Semi, true, _) => {
             let span = p.bump().span;
             (Expr { kind: ExprKind::Block(List::new(), None), span }, false)
@@ -786,6 +821,7 @@ fn function(
         intrinsic,
         measure: head.measure,
         ensures,
+        ends,
         test: head.test,
         blame_caller: head.blame_caller,
         kernel: head.kernel,
@@ -835,6 +871,7 @@ fn const_decl(p: &mut Parser, head: Head) -> Result<FnDecl, Error> {
         intrinsic: None,
         measure: None,
         ensures: List::new(),
+        ends: None,
         test: None,
         blame_caller: None,
         kernel: None,

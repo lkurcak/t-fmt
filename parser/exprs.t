@@ -943,7 +943,8 @@ fn loop_expr(p: &mut Parser) -> Result<Expr, Error> {
 /// an expression, as a condition is, with no struct literal. A clause may
 /// end `where T: Trait`, to be said only where that holds, and there may
 /// be several, each after its own `invariant` or after a comma, a comma
-/// after the last too: `invariant a, b` is `invariant a invariant b`.
+/// after the last too: `invariant a, b` is `invariant a invariant b`. Then
+/// its `ends by n`, if it has one, the last clause.
 fn invariant(p: &mut Parser) -> Result<Invariant, Error> {
     let mut clauses = List::new();
     // It comes after a loop's head, where no name can.
@@ -964,6 +965,14 @@ fn invariant(p: &mut Parser) -> Result<Invariant, Error> {
             }
         }
     }
+    if let Some(at) = p.eat_word("ends") {
+        let by = ends_by(p)?;
+        let span = at.to(by.last().expect("one at least").span);
+        clauses.push(Expr { kind: ExprKind::Ends(by), span });
+        if p.at_word("invariant") {
+            return Err(Error::syntax(p.span(), "a loop's `ends by` comes after its `invariant`s"));
+        }
+    }
     if clauses.len() < 2 {
         return Ok(match clauses.pop() {
             Some(c) => Some(Box::new(c)),
@@ -973,6 +982,24 @@ fn invariant(p: &mut Parser) -> Result<Invariant, Error> {
     let first = clauses.first().expect("two clauses").span;
     let last = clauses.last().expect("two clauses").span;
     Ok(Some(Box::new(Expr { kind: ExprKind::Clauses(clauses), span: first.to(last) })))
+}
+
+/// `by m, n` after an `ends`: what gets smaller, one at least, each as a
+/// condition is, with no struct literal.
+pub fn ends_by(p: &mut Parser) -> Result<List<Expr>, Error> {
+    if p.eat_word("by").is_none() {
+        return Err(p.unexpected("`by`, and what gets smaller each time round the loop"));
+    }
+    if p.peek() == Tok::LBrace {
+        return Err(p.unexpected("what gets smaller, an integer, after `ends by`"));
+    }
+    let mut by = List::new();
+    loop {
+        by.push(p.structs(false, expr)?);
+        if !p.eat(Tok::Comma) {
+            return Ok(by);
+        }
+    }
 }
 
 /// `return e`, `break 'a e` or `continue 'a`, where the label is there if
