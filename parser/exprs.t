@@ -136,6 +136,7 @@ fn block_inner(p: &mut Parser) -> Result<Expr, Error> {
             Tok::While | Tok::Loop | Tok::For | Tok::Lifetime(_) => (loop_expr(p)?, true),
             Tok::LBrace => (block(p)?, true),
             Tok::Unsafe => (unsafe_block(p)?, true),
+            _ if p.at_word("by") && p.name_follows() => (by_call(p)?, false),
             _ => (expr(p)?, false),
         };
         if p.eat(Tok::Semi) {
@@ -182,6 +183,14 @@ fn unsafe_block(p: &mut Parser) -> Result<Expr, Error> {
     }
     let block = block(p)?;
     Ok(Expr { span: start.to(block.span), kind: ExprKind::Unsafe(Box::new(block)) })
+}
+
+/// `by f(x)`, a statement or the end of a block: a call made for what it
+/// proves, never run.
+fn by_call(p: &mut Parser) -> Result<Expr, Error> {
+    let start = p.expect_word("by")?;
+    let call = expr(p)?;
+    Ok(Expr { span: start.to(call.span), kind: ExprKind::By(Box::new(call)) })
 }
 
 /// `let pat: ty = init else { .. };`, each part but the pattern if it's

@@ -354,6 +354,7 @@ fn expr_inner(p: &mut Printer, e: &Expr, ctx: Ctx) -> Doc {
         },
         ExprKind::Block(stmts, tail) => group(block(p, stmts, tail, e.span)),
         ExprKind::Unsafe(b) => group(text("unsafe ").add(block_or_expr(p, b))),
+        ExprKind::By(call) => text("by ").add(expr(p, call, 0, ctx.inner())),
         ExprKind::StructLit(name, targs, inits) => {
             let close = e.span.end - 1;
             let fields = p.list(

@@ -356,6 +356,16 @@ impl<'a, 's> Parser<'a, 's> {
     /// says it's no name.
     pub fn at_word(&self, word: &str) -> bool { is_word(self.peek(), word) }
 
+    /// Does a name follow the next token, or a path? None can follow one in
+    /// an expression, so a name before it is a word that starts something
+    /// else.
+    fn name_follows(&self) -> bool {
+        match self.peek2() {
+            Tok::Ident(_) | Tok::Crate | Tok::Super => true,
+            _ => false,
+        }
+    }
+
     /// Where `word` is, moving past it, if it's next, where it's a keyword.
     fn eat_word(&mut self, word: &str) -> Option<Span> {
         match self.at_word(word) {

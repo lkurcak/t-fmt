@@ -535,6 +535,8 @@ pub enum ExprKind {
     Block(List<Stmt>, Option<Box<Expr>>),
     /// `unsafe { .. }`
     Unsafe(Box<Expr>),
+    /// `by f(x)`, a call made for what it proves, never run
+    By(Box<Expr>),
     /// `Point { x: 1, y }`, or `Pair::<i64, bool> { .. }`
     StructLit(Ident, List<TypeExpr>, List<FieldInit>),
     /// `p.x`
