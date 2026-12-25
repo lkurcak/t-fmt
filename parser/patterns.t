@@ -15,32 +15,40 @@ use crate::parser::{joined, no_targs, starts_upper, Parser, Segment};
 use crate::text;
 
 /// A pattern, which can't be `..`: that's only one of a tuple's, a
-/// variant's or an array's (`element`).
+/// variant's, an array's or a slice's (`element`).
 pub fn pattern(p: &mut Parser) -> Result<Pattern, Error> {
     let pat = alternatives(p)?;
-    if let PatternKind::Rest = pat.kind {
+    if let PatternKind::Rest(_) = pat.kind {
         return Err(Error::syntax(
             pat.span,
-            "`..` stands for the values of a tuple, a variant or an array that the patterns beside it don't name, so it can only be one of those: `(a, ..)`",
+            "`..` stands for the values of a tuple, a variant, an array or a slice that the patterns beside it don't name, so it can only be one of those: `(a, ..)`",
         ));
     }
     Ok(pat)
 }
 
-/// One of the patterns of a tuple's, a variant's or an array's values: a
-/// pattern, or `..`, for the values the others don't name.
+/// One of the patterns of a tuple's, a variant's, an array's or a slice's
+/// values: a pattern, or `..`, for the values the others don't name.
 fn element(p: &mut Parser) -> Result<Pattern, Error> { alternatives(p) }
 
-/// The patterns of a tuple's, a variant's or an array's values, with at
-/// most one `..`: with two, which values each stands for isn't said.
-fn one_rest(pats: &List<Pattern>) -> Result<(), Error> {
+/// The patterns of a tuple's, a variant's, an array's or a slice's values,
+/// with at most one `..`: with two, which values each stands for isn't
+/// said. Only one in `[..]` can have a name, `rest @ ..`, as what it names
+/// is a slice, whose values are all of one type.
+fn one_rest(pats: &List<Pattern>, brackets: bool) -> Result<(), Error> {
     let mut seen = false;
     for q in pats {
-        if let PatternKind::Rest = q.kind {
+        if let PatternKind::Rest(name) = &q.kind {
             if seen {
                 return Err(Error::syntax(
                     q.span,
                     "only one `..` can be among a pattern's values: with two, which values each stands for isn't said",
+                ));
+            }
+            if name.is_some() && !brackets {
+                return Err(Error::syntax(
+                    q.span,
+                    "only a slice's `..` can have a name, `[first, rest @ ..]`: these values can be of different types, so they're no slice",
                 ));
             }
             seen = true;
@@ -68,7 +76,7 @@ fn alternatives(p: &mut Parser) -> Result<Pattern, Error> {
         alts.push(alt);
     }
     for a in &alts {
-        if let PatternKind::Rest = a.kind {
+        if let PatternKind::Rest(_) = a.kind {
             return Err(Error::syntax(
                 a.span,
                 "`..` can't be an alternative: it stands for values, not one of them",
@@ -98,11 +106,11 @@ pub fn pat_atom(p: &mut Parser) -> Result<Pattern, Error> {
         Tok::Float => return Err(float_pattern(start)),
         Tok::Int(..) | Tok::Minus | Tok::Byte(_) | Tok::Char(_) => return literal(p),
         Tok::DotDot | Tok::DotDotEq => {
-            // `..` alone: the values of a tuple, variant or array the
+            // `..` alone: the values of a tuple, variant, array or slice the
             // patterns beside it don't name.
             if p.peek() == Tok::DotDot && !starts_pat_int(p.peek2()) {
                 p.bump();
-                return Ok(Pattern { kind: PatternKind::Rest, span: start });
+                return Ok(Pattern { kind: PatternKind::Rest(None), span: start });
             }
             let inclusive = p.bump().tok == Tok::DotDotEq;
             let hi = pat_int(p)?;
@@ -116,7 +124,7 @@ pub fn pat_atom(p: &mut Parser) -> Result<Pattern, Error> {
             let two = p.bump().tok == Tok::AndAnd;
             let mutable = p.eat(Tok::Mut);
             let inner = pat_atom(p)?;
-            if let PatternKind::Rest = inner.kind {
+            if let PatternKind::Rest(_) = inner.kind {
                 return Err(Error::syntax(
                     inner.span,
                     "`..` stands for values, so a reference can't be one: `&(a, ..)`",
@@ -145,13 +153,13 @@ pub fn pat_atom(p: &mut Parser) -> Result<Pattern, Error> {
                 return Err(Error::syntax(name.span, "`_` binds nothing, so it can't be `mut`"));
             }
             let span = start.to(name.span);
-            return Ok(Pattern { kind: PatternKind::Bind(name.name, true), span });
+            return named_rest(p, Pattern { kind: PatternKind::Bind(name.name, true), span });
         },
         Tok::LParen => return parens(p),
         Tok::LBracket => {
             p.bump();
             let (pats, end) = p.comma_list(Tok::RBracket, element)?;
-            one_rest(&pats)?;
+            one_rest(&pats, true)?;
             return Ok(Pattern { kind: PatternKind::Array(pats), span: start.to(end) });
         },
         Tok::Crate | Tok::Super => return path_pattern(p),
@@ -168,10 +176,8 @@ pub fn pat_atom(p: &mut Parser) -> Result<Pattern, Error> {
                     return upper_name(p);
                 } else {
                     let name = p.binder()?;
-                    return Ok(Pattern {
-                        kind: PatternKind::Bind(name.name, false),
-                        span: name.span,
-                    });
+                    let kind = PatternKind::Bind(name.name, false);
+                    return named_rest(p, Pattern { kind, span: name.span });
                 }
             },
         },
@@ -179,6 +185,28 @@ pub fn pat_atom(p: &mut Parser) -> Result<Pattern, Error> {
     };
     p.bump();
     Ok(Pattern { kind, span: start })
+}
+
+/// `bind`, a variable in a pattern, or, if an `@` follows, the values of a
+/// slice the patterns beside it don't name, by that name: `rest @ ..`.
+fn named_rest(p: &mut Parser, bind: Pattern) -> Result<Pattern, Error> {
+    if !p.eat(Tok::At) {
+        return Ok(bind);
+    }
+    if p.peek() != Tok::DotDot || starts_pat_int(p.peek2()) {
+        let name = match &bind.kind {
+            PatternKind::Bind(name, _) => name.as_str(),
+            _ => "x",
+        };
+        return Err(Error::owned(
+            p.span(),
+            String::of(
+                &f"only a slice's `..` can have a name, `[first, {name} @ ..]`; to name a value that a pattern takes apart, bind it, `{name}`, and `match` on that",
+            ),
+        ));
+    }
+    let span = bind.span.to(p.bump().span);
+    Ok(Pattern { kind: PatternKind::Rest(Some(Box::new(bind))), span })
 }
 
 /// `5`, `-5`, `b'a'` or `'a'`, or a range from one: `1..10`, `1..`,
@@ -229,12 +257,12 @@ fn parens(p: &mut Parser) -> Result<Pattern, Error> {
     }
     let end = p.close_parens(pats.len(), comma)?;
     let span = start.to(end);
-    one_rest(&pats)?;
+    one_rest(&pats, false)?;
     if pats.len() >= 2 {
         return Ok(Pattern { kind: PatternKind::Tuple(pats), span });
     }
     if pats.len() == 1 {
-        if let PatternKind::Rest = text::item(&pats, 0).kind {
+        if let PatternKind::Rest(_) = text::item(&pats, 0).kind {
             // `(..)`: any tuple.
             return Ok(Pattern { kind: PatternKind::Tuple(pats), span });
         }
@@ -258,7 +286,7 @@ fn upper_name(p: &mut Parser) -> Result<Pattern, Error> {
     let (args, end, written) = match p.eat(Tok::LParen) {
         true => {
             let (args, end) = p.comma_list(Tok::RParen, element)?;
-            one_rest(&args)?;
+            one_rest(&args, false)?;
             (args, end, true)
         },
         false => (List::new(), name.span, false),
@@ -290,7 +318,7 @@ fn path_pattern(p: &mut Parser) -> Result<Pattern, Error> {
         true => p.comma_list(Tok::RParen, element)?,
         false => (List::new(), last.span),
     };
-    one_rest(&args)?;
+    one_rest(&args, false)?;
     Ok(Pattern { kind: PatternKind::Variant(ty, targs, last, args), span: start.to(end) })
 }
 
