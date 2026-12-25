@@ -43,7 +43,6 @@ use crate::error::Span;
 use crate::lexer::Tok;
 use crate::pretty::doc::{flat, flat_width, group, if_break, nest, text, Doc, WIDTH};
 use crate::pretty::exprs::{ends, expr};
-use crate::pretty::trivia::sort;
 use crate::pretty::types::{ty, types};
 use crate::pretty::{Printer, ANGLES, ANY, BRACES, PARENS, USE};
 use crate::text::item;
@@ -191,7 +190,7 @@ fn items_of<'p>(program: &'p Program, module: usize) -> List<(usize, Item<'p>)> 
             items.push((u.span.start, Item::Use(u)));
         }
     }
-    sort(&mut items, 0, |x| x.0);
+    items.sort_by_key(|x| x.0);
     items
 }
 
@@ -331,7 +330,7 @@ fn methods(p: &mut Printer, open: usize, close: usize, items: List<BodyItem>) ->
         return text("{}");
     }
     let mut items = items;
-    sort(&mut items, 0, |m| body_start(*m));
+    items.sort_by_key(|m| body_start(*m));
     let mut body = p.trailing(open + 1);
     let mut i = 0usize;
     for x in items.iter() {
@@ -771,7 +770,7 @@ fn signature(p: &mut Printer, f: &FnDecl, lead: bool) -> Doc {
     if let Some(t) = f.test {
         attrs.push((t.span, if t.panics { "#[test(panics)]" } else { "#[test]" }));
     }
-    sort(&mut attrs, 0, |a| a.0.start);
+    attrs.sort_by_key(|a| a.0.start);
     let after = match vis_span(f.vis) {
         Some(v) => v.start,
         None => f.span.start,

@@ -19,7 +19,7 @@ use crate::ast::{Allow, Derive, DocComment, Program, ROOT};
 use crate::error::Span;
 use crate::lexer::{Lexed, Tok};
 use crate::pretty::doc::{group, if_break, nest, render, text, Doc};
-use crate::pretty::trivia::{sort, Trivia};
+use crate::pretty::trivia::Trivia;
 use crate::text::item;
 
 mod doc;
@@ -78,7 +78,7 @@ fn trivia<'s>(src: &'s str, lexed: &Lexed<'s>, program: &Program) -> Trivia<'s> 
             comments.push(l.span);
         }
     }
-    sort(&mut comments, 0, |c| c.start);
+    comments.sort_by_key(|c| c.start);
     Trivia::new(src, toks, comments)
 }
 

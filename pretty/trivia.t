@@ -82,8 +82,9 @@ impl<'s> Trivia<'s> {
             i = i + 1;
         }
         // Stable, so comments printed at the same place keep their order.
-        let next = self.next;
-        sort(&mut self.comments, next, |h| h.at);
+        if let Some((_, held)) = self.comments.as_mut_slice().split_at_mut(self.next) {
+            held.sort_by_key(|h| h.at);
+        }
     }
 
     fn text(&self, c: Span) -> String { String::from(sub(self.src, c.start, c.end)) }
@@ -306,30 +307,4 @@ fn newlines(s: &str) -> usize {
         }
     }
     n
-}
-
-/// Sorts the values of `l` from index `from` on by `key`, keeping those
-/// with equal keys in the order they're in.
-pub fn sort<T: Copy, K: Fn(&T) -> usize + Discard>(l: &mut List<T>, from: usize, key: K) {
-    let mut i = from + 1;
-    while i < l.len() {
-        let x = *item(l, i);
-        let k = key(&x);
-        let mut j = i;
-        while j > from && key(item(l, j - 1)) > k {
-            let prev = *item(l, j - 1);
-            put(l, j, prev);
-            j = j - 1;
-        }
-        put(l, j, x);
-        i = i + 1;
-    }
-}
-
-/// Puts `v` at index `i` of `l`, which has one.
-fn put<T: Copy>(l: &mut List<T>, i: usize, v: T) {
-    match l.get_mut(i) {
-        Some(x) => *x = v,
-        None => panic("index out of range"),
-    }
 }
