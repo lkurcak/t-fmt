@@ -713,9 +713,10 @@ pub enum PatternKind {
     Or(List<Pattern>),
     /// `&p`, or `&mut p` if the `bool` is set.
     Ref(Box<Pattern>, bool),
-    /// `..` among a variant's, a tuple's or an array's values: the ones
-    /// the others don't name.
-    Rest,
+    /// `..` among a variant's, a tuple's, an array's or a slice's values:
+    /// the ones the others don't name. A slice's can have a name, `rest @
+    /// ..`, always a `Bind`.
+    Rest(Option<Box<Pattern>>),
 }
 
 /// `y: 0` in a struct pattern. Plain `x` is short for `x: x`.
